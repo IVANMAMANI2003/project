@@ -44,10 +44,11 @@ emotion_model = None
 db_manager = None
 voice_fusion = None
 ollama_client = None
+cnn_emotion_predictor = None
 
 def initialize_models():
     """Inicializa los modelos de reconocimiento facial y detección de emociones"""
-    global face_model, emotion_model, db_manager, voice_fusion, ollama_client
+    global face_model, emotion_model, db_manager, voice_fusion, ollama_client, cnn_emotion_predictor
     
     try:
         logger.info("Inicializando modelos...")
@@ -59,6 +60,26 @@ def initialize_models():
         # Inicializar modelo de detección de emociones
         emotion_model = EmotionDetectionModel()
         logger.info("✅ Modelo de detección de emociones inicializado")
+        
+        # Inicializar modelo CNN-VGG16 para emociones
+        try:
+            from models.model_ccna_vgg16 import EmotionPredictor
+            model_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), 
+                                    'models', 'model-ccna-vgg16', 'best_emotion_model.pth')
+            
+            if os.path.exists(model_path):
+                cnn_emotion_predictor = EmotionPredictor(
+                    model_path=model_path,
+                    model_type='custom',
+                    device='auto'
+                )
+                logger.info("✅ Modelo CNN-VGG16 de emociones inicializado")
+            else:
+                logger.warning(f"⚠️ Modelo CNN-VGG16 no encontrado en: {model_path}")
+                cnn_emotion_predictor = None
+        except Exception as e:
+            logger.warning(f"⚠️ Error inicializando modelo CNN-VGG16: {e}")
+            cnn_emotion_predictor = None
         
         # Inicializar gestor de base de datos
         db_manager = DatabaseManager()
@@ -800,6 +821,135 @@ def generate_question():
             'success': False,
             'message': f'Error interno: {str(e)}'
         }), 500
+
+@app.route('/analyze_emotion_cnn', methods=['POST'])
+def analyze_emotion_cnn():
+    """
+    Analiza emociones usando el modelo CNN-VGG16
+    """
+    try:
+        data = request.get_json()
+        
+        if not data or 'image_base64' not in data:
+            return jsonify({
+                'success': False,
+                'error': 'image_base64 es requerido'
+            }), 400
+        
+        # Verificar que el modelo CNN esté disponible
+        if cnn_emotion_predictor is None:
+            return jsonify({
+                'success': False,
+                'error': 'Modelo CNN-VGG16 no disponible'
+            }), 503
+        
+        image_base64 = data['image_base64']
+        model_type = data.get('model_type', 'custom')
+        detect_faces = data.get('detect_faces', True)
+        
+        logger.info(f"🧠 Analizando emoción con CNN-VGG16 (modelo: {model_type})")
+        
+        # Actualizar tipo de modelo si es diferente
+        if cnn_emotion_predictor.model_type != model_type:
+            logger.info(f"Cambiando tipo de modelo de {cnn_emotion_predictor.model_type} a {model_type}")
+            # Aquí podrías recargar el modelo si fuera necesario
+        
+        # Realizar predicción
+        start_time = datetime.now()
+        result = cnn_emotion_predictor.predict_from_base64(image_base64)
+        processing_time = (datetime.now() - start_time).total_seconds() * 1000
+        
+        if result.get('success', False):
+            # Formatear respuesta para compatibilidad con backend Java
+            response = {
+                'success': True,
+                'faces_detected': len(result['predictions']),
+                'predictions': result['predictions'],
+                'model_info': result['model_info'],
+                'processing_time_ms': processing_time
+            }
+            
+            logger.info(f"✅ Análisis CNN completado en {processing_time:.1f}ms")
+            logger.info(f"   Rostros detectados: {response['faces_detected']}")
+            
+            if response['predictions']:
+                main_prediction = response['predictions'][0]
+                logger.info(f"   Emoción principal: {main_prediction['predicted_emotion']} "
+                          f"(confianza: {main_prediction['confidence']:.2%})")
+            
+            return jsonify(response), 200
+        else:
+            logger.error(f"❌ Error en predicción CNN: {result.get('error', 'Error desconocido')}")
+            return jsonify({
+                'success': False,
+                'error': result.get('error', 'Error en predicción')
+            }), 500
+            
+    except Exception as e:
+        logger.error(f"❌ Error en análisis CNN: {e}")
+        import traceback
+        logger.error(f"Traceback: {traceback.format_exc()}")
+        
+        return jsonify({
+            'success': False,
+            'error': f'Error interno: {str(e)}'
+        }), 500
+
+@app.route('/cnn_model_info', methods=['GET'])
+def get_cnn_model_info():
+    """
+    Obtiene información del modelo CNN-VGG16
+    """
+    try:
+        if cnn_emotion_predictor is None:
+            return jsonify({
+                'success': False,
+                'error': 'Modelo CNN-VGG16 no disponible'
+            }), 503
+        
+        model_info = cnn_emotion_predictor.get_model_summary()
+        
+        return jsonify({
+            'success': True,
+            'model_info': model_info
+        }), 200
+        
+    except Exception as e:
+        logger.error(f"❌ Error obteniendo info del modelo CNN: {e}")
+        return jsonify({
+            'success': False,
+            'error': f'Error interno: {str(e)}'
+        }), 500
+
+@app.route('/health', methods=['GET'])
+def health_check():
+    """
+    Health check de la API
+    """
+    models_status = {
+        'face_recognition': face_model is not None,
+        'emotion_detection': emotion_model is not None,
+        'cnn_emotion': cnn_emotion_predictor is not None,
+        'database': db_manager is not None,
+        'voice_fusion': voice_fusion is not None,
+        'ollama_client': ollama_client is not None
+    }
+    
+    all_models_loaded = all(models_status.values())
+    
+    return jsonify({
+        'status': 'healthy' if all_models_loaded else 'partial',
+        'timestamp': datetime.now().isoformat(),
+        'models': models_status,
+        'version': '2.0.0',
+        'features': [
+            'Face Recognition',
+            'Emotion Detection (Traditional)',
+            'CNN-VGG16 Emotion Analysis',
+            'Voice Analysis',
+            'Adaptive Questioning'
+        ]
+    }), 200
 
 if __name__ == '__main__':
     # Inicializar modelos

@@ -53,6 +53,10 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
             <mat-icon>mic</mat-icon>
             <span>Reconocimiento de Voz</span>
           </a>
+          <a mat-list-item [routerLink]="['/cnn-emotion-analysis']" routerLinkActive="active">
+            <mat-icon>psychology</mat-icon>
+            <span>CNN-VGG16 Emociones</span>
+          </a>
           <a mat-list-item [routerLink]="['/reports']" routerLinkActive="active">
             <mat-icon>assessment</mat-icon>
             <span>Reportes</span>
