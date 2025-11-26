@@ -404,8 +404,6 @@ $RECYCLE.BIN/
 .env.test
 
 # Configuration files with sensitive data
-config_local.py
-config_laptop.py
 secrets.py
 *.secret
 *.key
