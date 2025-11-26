@@ -1,0 +1,278 @@
+================================================================================
+REPORTE DETALLADO DE BASE DE DATOS
+================================================================================
+
+Fecha: 2025-11-25 23:33:00
+Base de datos: postgresql://postgres:123456@localhost:5432/attendance_system
+
+================================================================================
+RESUMEN GENERAL
+================================================================================
+
+Total de tablas: 8
+
+  system_logs: 0 registros, 6 columnas
+  system_configurations: 0 registros, 8 columnas
+  students: 293 registros, 13 columnas
+  class_sessions: 3 registros, 9 columnas
+  emotion_records: 0 registros, 10 columnas
+  attendances: 0 registros, 16 columnas
+  conversations: 10 registros, 7 columnas
+  conversation_turns: 23 registros, 17 columnas
+
+Total de registros: 329
+
+================================================================================
+DETALLES POR TABLA
+================================================================================
+
+
+================================================================================
+TABLA: system_logs
+================================================================================
+
+COLUMNAS:
+  - id: VARCHAR(36) (NOT NULL)
+  - log_level: VARCHAR(20) (NOT NULL)
+  - module: VARCHAR(100) (NOT NULL)
+  - message: TEXT (NOT NULL)
+  - additional_data: TEXT
+  - timestamp: TIMESTAMP
+
+PRIMARY KEY: id
+
+REGISTROS: 0
+
+================================================================================
+TABLA: system_configurations
+================================================================================
+
+COLUMNAS:
+  - id: VARCHAR(36) (NOT NULL)
+  - config_key: VARCHAR(100) (NOT NULL)
+  - config_value: TEXT (NOT NULL)
+  - config_type: VARCHAR(50) (NOT NULL)
+  - description: TEXT
+  - is_active: BOOLEAN
+  - created_at: TIMESTAMP
+  - updated_at: TIMESTAMP
+
+PRIMARY KEY: id
+
+ÍNDICES:
+  - UNIQUE system_configurations_config_key_key: (config_key)
+
+REGISTROS: 0
+
+================================================================================
+TABLA: students
+================================================================================
+
+COLUMNAS:
+  - id: VARCHAR(36) (NOT NULL)
+  - student_code: VARCHAR(255) (NOT NULL)
+  - first_name: VARCHAR(255) (NOT NULL)
+  - last_name: VARCHAR(255) (NOT NULL)
+  - email: VARCHAR(255)
+  - phone: VARCHAR(255)
+  - career: VARCHAR(255)
+  - semester: INTEGER
+  - is_active: BOOLEAN
+  - created_at: TIMESTAMP
+  - updated_at: TIMESTAMP
+  - face_encoding: TEXT
+  - profile_image_path: VARCHAR(255)
+
+PRIMARY KEY: id
+
+ÍNDICES:
+  - UNIQUE ix_students_student_code: (student_code)
+  - UNIQUE students_email_key: (email)
+
+REGISTROS: 293
+
+(La tabla tiene 293 registros. Ver archivo SQL para todos los datos)
+
+================================================================================
+TABLA: class_sessions
+================================================================================
+
+COLUMNAS:
+  - id: VARCHAR(36) (NOT NULL)
+  - session_name: VARCHAR(200) (NOT NULL)
+  - course_code: VARCHAR(20) (NOT NULL)
+  - instructor_name: VARCHAR(200) (NOT NULL)
+  - classroom: VARCHAR(50)
+  - start_time: TIMESTAMP (NOT NULL)
+  - end_time: TIMESTAMP
+  - is_active: BOOLEAN
+  - created_at: TIMESTAMP
+
+PRIMARY KEY: id
+
+REGISTROS: 3
+
+DATOS (primeros 100 registros):
+  id                   | session_name         | course_code          | instructor_name      | classroom            | start_time           | end_time             | is_active            | created_at          
+  ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  30630f14-bf67-41f... | Sesión de Demostr... | DEMO001              | Usuario Laptop       | Laptop Local         | 2025-10-14 16:32:48.287995 | NULL                 | True                 | 2025-10-14 21:32:48.299995
+  c2ab43ef-3f18-4e4... | Sesión de Demostr... | DEMO001              | Usuario Laptop       | Laptop Local         | 2025-10-14 17:45:44.802443 | NULL                 | True                 | 2025-10-14 22:45:44.813471
+  1bf0da94-79af-438... | Sesión de Demostr... | DEMO001              | Usuario Laptop       | Laptop Local         | 2025-10-12 01:22:12.755694 | NULL                 | True                 | 2025-10-12 06:22:12.898743
+
+================================================================================
+TABLA: emotion_records
+================================================================================
+
+COLUMNAS:
+  - id: VARCHAR(36) (NOT NULL)
+  - student_id: VARCHAR(36)
+  - class_session_id: VARCHAR(36) (NOT NULL)
+  - emotion_detected: VARCHAR(50) (NOT NULL)
+  - confidence_score: DOUBLE PRECISION (NOT NULL)
+  - emotion_data: TEXT
+  - face_location_data: TEXT
+  - detection_time: TIMESTAMP
+  - is_verified: BOOLEAN
+  - created_at: TIMESTAMP
+
+PRIMARY KEY: id
+
+FOREIGN KEYS:
+  - class_session_id -> class_sessions(id)
+  - student_id -> students(id)
+
+REGISTROS: 0
+
+================================================================================
+TABLA: attendances
+================================================================================
+
+COLUMNAS:
+  - id: VARCHAR(36) (NOT NULL)
+  - student_id: VARCHAR(36) (NOT NULL)
+  - class_session_id: VARCHAR(36) (NOT NULL)
+  - attendance_time: TIMESTAMP
+  - confidence_score: DOUBLE PRECISION
+  - face_encoding_data: TEXT
+  - is_verified: BOOLEAN
+  - verification_notes: TEXT
+  - created_at: TIMESTAMP
+  - attendance_date_time: TIMESTAMP (NOT NULL)
+  - emotion_confidence: DOUBLE PRECISION
+  - emotion_detected: VARCHAR(255)
+  - image_path: VARCHAR(255)
+  - notes: VARCHAR(255)
+  - status: VARCHAR(255) (NOT NULL)
+  - type: VARCHAR(255) (NOT NULL)
+
+PRIMARY KEY: id
+
+FOREIGN KEYS:
+  - class_session_id -> class_sessions(id)
+  - student_id -> students(id)
+
+REGISTROS: 0
+
+================================================================================
+TABLA: conversations
+================================================================================
+
+COLUMNAS:
+  - id: VARCHAR(36) (NOT NULL)
+  - student_id: VARCHAR(36)
+  - total_turns: INTEGER (NOT NULL)
+  - summary: TEXT
+  - is_active: BOOLEAN (NOT NULL) DEFAULT true
+  - created_at: TIMESTAMP (NOT NULL) DEFAULT CURRENT_TIMESTAMP
+  - updated_at: TIMESTAMP
+
+PRIMARY KEY: id
+
+FOREIGN KEYS:
+  - student_id -> students(id)
+
+ÍNDICES:
+  - idx_conversations_created_at: (created_at)
+  - idx_conversations_is_active: (is_active)
+  - idx_conversations_student_id: (student_id)
+
+REGISTROS: 10
+
+DATOS (primeros 100 registros):
+  id                   | student_id           | total_turns          | summary              | is_active            | created_at           | updated_at          
+  -----------------------------------------------------------------------------------------------------------------------------------------------------------------
+  b4830f66-b511-432... | NULL                 | 1                    | Conversación con ... | True                 | 2025-11-20 07:51:06.294472 | 2025-11-20 07:51:06.294472
+  68125700-3d3e-4ad... | NULL                 | 3                    | Conversación con ... | True                 | 2025-11-20 07:57:23.776857 | 2025-11-20 07:57:23.776857
+  38d880b8-ba8e-460... | NULL                 | 3                    | Conversación con ... | True                 | 2025-11-20 08:16:13.723678 | 2025-11-20 08:16:13.723678
+  4ed7aabe-2a3b-44f... | NULL                 | 2                    | Conversación con ... | True                 | 2025-11-20 08:57:45.255560 | 2025-11-20 08:57:45.255560
+  e22ac80b-0980-40e... | NULL                 | 1                    | Conversación con ... | True                 | 2025-11-20 09:06:40.227697 | 2025-11-20 09:06:40.227697
+  00445efe-2014-462... | NULL                 | 1                    | Conversación con ... | True                 | 2025-11-20 09:15:54.494037 | 2025-11-20 09:15:54.494037
+  1d365752-e85c-444... | NULL                 | 1                    | Conversación con ... | True                 | 2025-11-20 09:24:24.791827 | 2025-11-20 09:24:24.791827
+  9ccfcecd-8775-4fa... | NULL                 | 4                    | Conversación con ... | True                 | 2025-11-20 10:15:10.443833 | 2025-11-20 10:15:10.443833
+  55a0a498-eff7-4f9... | NULL                 | 4                    | Conversación con ... | True                 | 2025-11-20 10:15:23.822835 | 2025-11-20 10:15:23.822835
+  03b61228-4be9-46b... | NULL                 | 3                    | Conversación con ... | True                 | 2025-11-24 18:26:15.059131 | 2025-11-24 18:26:15.059131
+
+================================================================================
+TABLA: conversation_turns
+================================================================================
+
+COLUMNAS:
+  - id: VARCHAR(36) (NOT NULL)
+  - conversation_id: VARCHAR(36) (NOT NULL)
+  - turn_number: INTEGER (NOT NULL)
+  - user_text: TEXT (NOT NULL)
+  - user_emotion: VARCHAR(50) (NOT NULL)
+  - emotion_confidence: DOUBLE PRECISION (NOT NULL)
+  - all_emotion_scores: TEXT
+  - combined_emotion: TEXT
+  - bot_question: TEXT (NOT NULL)
+  - ollama_model: VARCHAR(50)
+  - created_at: TIMESTAMP (NOT NULL) DEFAULT CURRENT_TIMESTAMP
+  - text_sentiment: VARCHAR(20)
+  - text_sentiment_score: DOUBLE PRECISION
+  - text_emotion: VARCHAR(50)
+  - text_emotion_score: DOUBLE PRECISION
+  - text_polarity: DOUBLE PRECISION
+  - all_text_sentiment_scores: TEXT
+
+PRIMARY KEY: id
+
+FOREIGN KEYS:
+  - conversation_id -> conversations(id)
+
+ÍNDICES:
+  - idx_conversation_turns_conversation_id: (conversation_id)
+  - idx_conversation_turns_created_at: (created_at)
+  - idx_conversation_turns_text_emotion: (text_emotion)
+  - idx_conversation_turns_text_sentiment: (text_sentiment)
+  - idx_conversation_turns_turn_number: (conversation_id, turn_number)
+  - idx_conversation_turns_user_emotion: (user_emotion)
+
+REGISTROS: 23
+
+DATOS (primeros 100 registros):
+  id                   | conversation_id      | turn_number          | user_text            | user_emotion         | emotion_confidence   | all_emotion_scores   | combined_emotion     | bot_question         | ollama_model         | created_at           | text_sentiment       | text_sentiment_score | text_emotion         | text_emotion_score   | text_polarity        | all_text_sentiment_scores
+  -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  c72b08a6-7cc8-407... | b4830f66-b511-432... | 1                    | Hola, ¿cómo estás... | happy                | 0.6500741362571716   | NULL                 | NULL                 | Parece que estás ... | deepseek-r1:8b       | 2025-11-20 07:51:06.336470 | NULL                 | NULL                 | NULL                 | NULL                 | NULL                 | NULL                
+  6b40223a-9e19-4ba... | 68125700-3d3e-4ad... | 1                    | No... ¿Por qué? P... | happy                | 0.7519821763038634   | NULL                 | NULL                 | Puedo entender qu... | deepseek-r1:8b       | 2025-11-20 07:57:23.778857 | NULL                 | NULL                 | NULL                 | NULL                 | NULL                 | NULL                
+  25a6b49d-5be7-4d0... | 68125700-3d3e-4ad... | 2                    | me engañaron, me ... | happy                | 0.5578057503700257   | NULL                 | NULL                 | Puedo entender qu... | deepseek-r1:8b       | 2025-11-20 07:57:23.779857 | NULL                 | NULL                 | NULL                 | NULL                 | NULL                 | NULL                
+  b435dfe0-0ff7-4b0... | 68125700-3d3e-4ad... | 3                    | Estoy furioso, es... | happy                | 0.5130365347862245   | NULL                 | NULL                 | Puedo entender tu... | deepseek-r1:8b       | 2025-11-20 07:57:23.783857 | NULL                 | NULL                 | NULL                 | NULL                 | NULL                 | NULL                
+  e7dac5ab-38c5-417... | 38d880b8-ba8e-460... | 1                    | No... ¿Por qué? P... | happy                | 0.7519821763038634   | NULL                 | NULL                 | Puedo entender qu... | deepseek-r1:8b       | 2025-11-20 08:16:13.726674 | NULL                 | NULL                 | NULL                 | NULL                 | NULL                 | NULL                
+  4a3ffdb9-0cde-4d2... | 38d880b8-ba8e-460... | 2                    | me engañaron, me ... | happy                | 0.5578057503700257   | NULL                 | NULL                 | Puedo entender qu... | deepseek-r1:8b       | 2025-11-20 08:16:13.730657 | NULL                 | NULL                 | NULL                 | NULL                 | NULL                 | NULL                
+  0fb8347c-d2dd-47c... | 38d880b8-ba8e-460... | 3                    | Estoy furioso, es... | happy                | 0.5130365347862245   | NULL                 | NULL                 | Puedo entender tu... | deepseek-r1:8b       | 2025-11-20 08:16:13.733656 | NULL                 | NULL                 | NULL                 | NULL                 | NULL                 | NULL                
+  7209156c-3aac-421... | 4ed7aabe-2a3b-44f... | 1                    | No sé la verdad, ... | happy                | 0.39840213611168684  | NULL                 | NULL                 | ¿Puedes explicar ... | deepseek-r1:8b       | 2025-11-20 08:57:45.263560 | NULL                 | NULL                 | NULL                 | NULL                 | NULL                 | NULL                
+  c515d2f5-e7c9-462... | 4ed7aabe-2a3b-44f... | 2                    | O sea, no puede d... | happy                | 0.6551012337207793   | NULL                 | NULL                 | Entiendo que está... | deepseek-r1:8b       | 2025-11-20 08:57:45.269558 | NULL                 | NULL                 | NULL                 | NULL                 | NULL                 | NULL                
+  79033cb3-5fe6-45b... | e22ac80b-0980-40e... | 1                    | Hola, como estas,... | sad                  | 0.5672741234302521   | NULL                 | NULL                 | Puedo imaginar qu... | deepseek-r1:8b       | 2025-11-20 09:06:40.242154 | negative             | 0.8103916049003601   | sad                  | 0.5672741234302521   | -0.7539542466402054  | NULL                
+  7719629d-1f2a-419... | 00445efe-2014-462... | 1                    | Hola, ¿cómo estás... | happy                | 0.4                  | NULL                 | NULL                 | ¡Qué bonito que e... | deepseek-r1:8b       | 2025-11-20 09:15:54.495038 | neutral              | 0.923184871673584    | happy                | 0.4                  | -0.05767181236296892 | NULL                
+  f8a5db31-d9d8-4d3... | 1d365752-e85c-444... | 1                    | La verdad es que ... | happy                | 0.6462674617767333   | NULL                 | NULL                 | Parece que estás ... | deepseek-r1:8b       | 2025-11-20 09:24:24.798829 | positive             | 0.9232392311096191   | happy                | 0.6462674617767333   | 0.851195327937603    | NULL                
+  a190e808-2fc5-4fd... | 9ccfcecd-8775-4fa... | 1                    | Bueno, o sea, no ... | sad                  | 0.6828513264656066   | NULL                 | NULL                 | Parece que te est... | deepseek-r1:8b       | 2025-11-20 10:15:10.453014 | negative             | 0.9755018949508667   | sad                  | 0.6828513264656066   | -0.972948903683573   | NULL                
+  fede27f0-b707-4bd... | 9ccfcecd-8775-4fa... | 2                    | Dime, ¿qué puedo ... | sad                  | 0.6314041376113891   | NULL                 | NULL                 | Siento que estés ... | deepseek-r1:8b       | 2025-11-20 10:15:10.456077 | negative             | 0.9020059108734131   | sad                  | 0.6314041376113891   | -0.8968332526274025  | NULL                
+  f7cfc9d3-1ba3-4ca... | 9ccfcecd-8775-4fa... | 3                    | Ya descubrí. Teng... | happy                | 0.4                  | NULL                 | NULL                 | Qué bien que te s... | deepseek-r1:8b       | 2025-11-20 10:15:10.458082 | positive             | 0.6524505019187927   | happy                | 0.4                  | 0.6384096490219235   | NULL                
+  f4622fee-1f0c-477... | 9ccfcecd-8775-4fa... | 4                    | Yo soy el mejor, ... | happy                | 0.8                  | NULL                 | NULL                 | ¡Qué gusto saber ... | deepseek-r1:8b       | 2025-11-20 10:15:10.459077 | positive             | 0.9463227391242981   | happy                | 0.8                  | 0.9415126400999725   | NULL                
+  060c3f30-8d4e-4cb... | 55a0a498-eff7-4f9... | 1                    | Bueno, o sea, no ... | sad                  | 0.6828513264656066   | NULL                 | NULL                 | Parece que te est... | deepseek-r1:8b       | 2025-11-20 10:15:23.824836 | negative             | 0.9755018949508667   | sad                  | 0.6828513264656066   | -0.972948903683573   | NULL                
+  22700ddd-203b-467... | 55a0a498-eff7-4f9... | 2                    | Dime, ¿qué puedo ... | sad                  | 0.6314041376113891   | NULL                 | NULL                 | Siento que estés ... | deepseek-r1:8b       | 2025-11-20 10:15:23.845834 | negative             | 0.9020059108734131   | sad                  | 0.6314041376113891   | -0.8968332526274025  | NULL                
+  75030a4f-dcf3-4a1... | 55a0a498-eff7-4f9... | 3                    | Ya descubrí. Teng... | happy                | 0.4                  | NULL                 | NULL                 | Qué bien que te s... | deepseek-r1:8b       | 2025-11-20 10:15:23.850834 | positive             | 0.6524505019187927   | happy                | 0.4                  | 0.6384096490219235   | NULL                
+  59266881-699a-4d2... | 55a0a498-eff7-4f9... | 4                    | Yo soy el mejor, ... | happy                | 0.8                  | NULL                 | NULL                 | ¡Qué gusto saber ... | deepseek-r1:8b       | 2025-11-20 10:15:23.853972 | positive             | 0.9463227391242981   | happy                | 0.8                  | 0.9415126400999725   | NULL                
+  31b02091-39d6-4d4... | 03b61228-4be9-46b... | 1                    | ¿Puede que he que... | sad                  | 0.6583156764507293   | NULL                 | NULL                 | Parece que estás ... | deepseek-r1:8b       | 2025-11-24 18:26:15.106846 | negative             | 0.9404509663581848   | sad                  | 0.6583156764507293   | -0.9375182210933417  | NULL                
+  1e890481-fa1f-483... | 03b61228-4be9-46b... | 2                    | Si pues no sé el ... | sad                  | 0.6892631471157074   | NULL                 | NULL                 | Parece que estás ... | deepseek-r1:8b       | 2025-11-24 18:26:15.120841 | negative             | 0.9846616387367249   | sad                  | 0.6892631471157074   | -0.982660677516833   | NULL                
+  beb07f40-0771-46d... | 03b61228-4be9-46b... | 3                    | ¡Ah! Eso es una b... | happy                | 0.6000000000000001   | NULL                 | NULL                 | ¡Qué bien me aleg... | deepseek-r1:8b       | 2025-11-24 18:26:15.123833 | positive             | 0.9502933621406555   | happy                | 0.6000000000000001   | 0.9464440925512463   | NULL                
