@@ -39,7 +39,7 @@ public class CNNEmotionService {
     private final RestTemplate restTemplate;
     private final ObjectMapper objectMapper;
     
-    @Value("${python.api.url:http://localhost:5000}")
+    @Value("${python.service.url:http://localhost:5000}")
     private String pythonApiUrl;
     
     /**
@@ -63,18 +63,32 @@ public class CNNEmotionService {
             
             // Llamar a Python API
             long startTime = System.currentTimeMillis();
-            ResponseEntity<String> response = restTemplate.postForEntity(
-                pythonApiUrl + "/analyze_emotion_cnn", 
-                entity, 
-                String.class
-            );
+            ResponseEntity<String> response;
+            
+            try {
+                response = restTemplate.postForEntity(
+                    pythonApiUrl + "/analyze_emotion_cnn", 
+                    entity, 
+                    String.class
+                );
+            } catch (Exception e) {
+                log.warn("⚠️ Modelo CNN-VGG16 no disponible, usando modelo de emociones básico");
+                // Fallback al endpoint de emociones básico
+                response = restTemplate.postForEntity(
+                    pythonApiUrl + "/emotions", 
+                    entity, 
+                    String.class
+                );
+            }
+            
             long processingTime = System.currentTimeMillis() - startTime;
             
             if (response.getStatusCode().is2xxSuccessful()) {
                 // Parsear respuesta
                 JsonNode responseJson = objectMapper.readTree(response.getBody());
                 
-                if (responseJson.get("success").asBoolean()) {
+                // Verificar si es respuesta del modelo CNN o del modelo básico
+                if (responseJson.has("success") && responseJson.get("success").asBoolean()) {
                     CNNEmotionAnalysisResponse analysisResponse = parseSuccessResponse(responseJson, processingTime);
                     
                     // Guardar predicción si se solicita
@@ -85,9 +99,23 @@ public class CNNEmotionService {
                     
                     log.info("✅ Análisis completado exitosamente en {}ms", processingTime);
                     return analysisResponse;
+                } else if (responseJson.has("data")) {
+                    // Respuesta del endpoint básico de emociones
+                    CNNEmotionAnalysisResponse analysisResponse = parseBasicEmotionResponse(responseJson, processingTime);
+                    
+                    // Guardar predicción si se solicita
+                    if (request.getSavePrediction()) {
+                        String predictionId = savePrediction(request, analysisResponse, processingTime);
+                        analysisResponse.setPredictionId(predictionId);
+                    }
+                    
+                    log.info("✅ Análisis básico completado exitosamente en {}ms", processingTime);
+                    return analysisResponse;
                 } else {
-                    log.error("❌ Error en Python API: {}", responseJson.get("error").asText());
-                    return createErrorResponse("Error en análisis: " + responseJson.get("error").asText());
+                    String errorMsg = responseJson.has("error") ? responseJson.get("error").asText() : 
+                                     responseJson.has("message") ? responseJson.get("message").asText() : "Error desconocido";
+                    log.error("❌ Error en Python API: {}", errorMsg);
+                    return createErrorResponse("Error en análisis: " + errorMsg);
                 }
             } else {
                 log.error("❌ Error HTTP en Python API: {}", response.getStatusCode());
@@ -168,6 +196,77 @@ public class CNNEmotionService {
         }
         
         return response;
+    }
+    
+    /**
+     * Parsea respuesta del endpoint básico de emociones
+     */
+    private CNNEmotionAnalysisResponse parseBasicEmotionResponse(JsonNode responseJson, long processingTime) {
+        CNNEmotionAnalysisResponse response = new CNNEmotionAnalysisResponse();
+        response.setSuccess(true);
+        response.setMessage("Análisis básico de emociones completado");
+        response.setProcessingTimeMs((double) processingTime);
+        response.setFacesDetected(1); // Asumimos 1 cara detectada
+        
+        // Crear predicción básica
+        List<CNNEmotionAnalysisResponse.EmotionPredictionResult> predictions = new ArrayList<>();
+        CNNEmotionAnalysisResponse.EmotionPredictionResult prediction = new CNNEmotionAnalysisResponse.EmotionPredictionResult();
+        
+        JsonNode dataNode = responseJson.get("data");
+        prediction.setFaceId(0);
+        prediction.setPredictedEmotion(dataNode.get("emotion").asText());
+        prediction.setConfidence(dataNode.get("confidence").asDouble());
+        prediction.setEmoji(getEmojiForEmotion(dataNode.get("emotion").asText()));
+        
+        // Crear probabilidades básicas
+        Map<String, Double> probabilities = new HashMap<>();
+        JsonNode allEmotionsNode = dataNode.get("all_emotions");
+        if (allEmotionsNode != null && allEmotionsNode.isObject()) {
+            allEmotionsNode.fields().forEachRemaining(entry -> 
+                probabilities.put(entry.getKey(), entry.getValue().asDouble())
+            );
+        } else {
+            // Crear probabilidades básicas si no están disponibles
+            String dominantEmotion = dataNode.get("emotion").asText();
+            double confidence = dataNode.get("confidence").asDouble();
+            
+            probabilities.put("angry", dominantEmotion.equals("angry") ? confidence : 0.1);
+            probabilities.put("disgust", dominantEmotion.equals("disgust") ? confidence : 0.1);
+            probabilities.put("fear", dominantEmotion.equals("fear") ? confidence : 0.1);
+            probabilities.put("happy", dominantEmotion.equals("happy") ? confidence : 0.1);
+            probabilities.put("neutral", dominantEmotion.equals("neutral") ? confidence : 0.1);
+            probabilities.put("sad", dominantEmotion.equals("sad") ? confidence : 0.1);
+            probabilities.put("surprise", dominantEmotion.equals("surprise") ? confidence : 0.1);
+        }
+        
+        prediction.setProbabilities(probabilities);
+        predictions.add(prediction);
+        response.setPredictions(predictions);
+        
+        // Información básica del modelo
+        CNNEmotionAnalysisResponse.ModelInfo modelInfo = new CNNEmotionAnalysisResponse.ModelInfo();
+        modelInfo.setType("basic_emotion_model");
+        modelInfo.setDevice("cpu");
+        modelInfo.setEmotions(Arrays.asList("angry", "disgust", "fear", "happy", "neutral", "sad", "surprise"));
+        response.setModelInfo(modelInfo);
+        
+        return response;
+    }
+    
+    /**
+     * Obtiene emoji para una emoción
+     */
+    private String getEmojiForEmotion(String emotion) {
+        switch (emotion.toLowerCase()) {
+            case "happy": return "😊";
+            case "sad": return "😢";
+            case "angry": return "😠";
+            case "fear": return "😨";
+            case "surprise": return "😮";
+            case "disgust": return "🤢";
+            case "neutral": return "😐";
+            default: return "😐";
+        }
     }
     
     /**
@@ -378,5 +477,41 @@ public class CNNEmotionService {
         }
         
         return dto;
+    }
+    
+    /**
+     * Verifica el estado del servicio Python
+     */
+    public Map<String, Object> checkPythonServiceHealth() {
+        try {
+            ResponseEntity<String> response = restTemplate.getForEntity(
+                pythonApiUrl + "/health", 
+                String.class
+            );
+            
+            if (response.getStatusCode().is2xxSuccessful()) {
+                JsonNode responseJson = objectMapper.readTree(response.getBody());
+                Map<String, Object> healthStatus = new HashMap<>();
+                healthStatus.put("status", responseJson.get("status").asText());
+                healthStatus.put("python_service_available", true);
+                healthStatus.put("cnn_model_available", responseJson.path("models").path("cnn_emotion").asBoolean());
+                return healthStatus;
+            } else {
+                return createHealthErrorResponse("Python service returned error: " + response.getStatusCode());
+            }
+            
+        } catch (Exception e) {
+            log.error("❌ Error verificando salud del servicio Python: {}", e.getMessage());
+            return createHealthErrorResponse("Python service not available: " + e.getMessage());
+        }
+    }
+    
+    private Map<String, Object> createHealthErrorResponse(String message) {
+        Map<String, Object> healthStatus = new HashMap<>();
+        healthStatus.put("status", "unhealthy");
+        healthStatus.put("python_service_available", false);
+        healthStatus.put("cnn_model_available", false);
+        healthStatus.put("error", message);
+        return healthStatus;
     }
 }

@@ -573,3 +573,12 @@ Entrenar el modelo:
 python models/cnn_emotion_detection/train_resnet50_emotion.py
 Probar con cámara:
 python models/cnn_emotion_detection/test_resnet50_camera.py
+
+
+
+
+npm install @swimlane/ngx-charts
+
+
+
+npm install --save-dev @types/d3-shape @types/d3-scale @types/d3-selection

@@ -10,7 +10,7 @@ import cv2
 from torchvision import transforms
 import logging
 
-from .emotion_cnn import EmotionCNN, EmotionVGG16, EmotionCustomCNN
+from emotion_cnn import EmotionCNN, EmotionVGG16, EmotionCustomCNN
 
 logger = logging.getLogger(__name__)
 

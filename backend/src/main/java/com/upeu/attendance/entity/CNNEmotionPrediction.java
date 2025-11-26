@@ -5,7 +5,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.GenericGenerator;
 
-import javax.persistence.*;
+import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
 /**
@@ -34,8 +34,7 @@ public class CNNEmotionPrediction {
     @Column(name = "image_path", length = 500)
     private String imagePath;
     
-    @Lob
-    @Column(name = "image_base64")
+    @Column(name = "image_base64", columnDefinition = "TEXT")
     private String imageBase64;
     
     @Column(name = "image_width")
@@ -81,8 +80,7 @@ public class CNNEmotionPrediction {
     private String emotionEmoji;
     
     // Probabilidades de todas las emociones (JSON)
-    @Lob
-    @Column(name = "all_probabilities")
+    @Column(name = "all_probabilities", columnDefinition = "TEXT")
     private String allProbabilities;
     
     // Probabilidades individuales
@@ -117,16 +115,14 @@ public class CNNEmotionPrediction {
     @Column(name = "is_verified")
     private Boolean isVerified = false;
     
-    @Lob
-    @Column(name = "verification_notes")
+    @Column(name = "verification_notes", columnDefinition = "TEXT")
     private String verificationNotes;
     
     // Contexto adicional
     @Column(name = "context_type", length = 50)
     private String contextType;
     
-    @Lob
-    @Column(name = "session_context")
+    @Column(name = "session_context", columnDefinition = "TEXT")
     private String sessionContext;
     
     // Timestamps

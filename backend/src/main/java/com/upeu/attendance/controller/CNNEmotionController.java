@@ -4,17 +4,21 @@ import com.upeu.attendance.dto.CNNEmotionAnalysisRequest;
 import com.upeu.attendance.dto.CNNEmotionAnalysisResponse;
 import com.upeu.attendance.dto.CNNEmotionPredictionDto;
 import com.upeu.attendance.service.CNNEmotionService;
+
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import javax.validation.Valid;
+import jakarta.validation.Valid;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -22,10 +26,11 @@ import java.util.Map;
  * Controlador para análisis de emociones usando CNN-VGG16
  */
 @RestController
-@RequestMapping("/api/cnn-emotions")
+@RequestMapping("/cnn-emotions")
 @RequiredArgsConstructor
 @Slf4j
-@CrossOrigin(origins = "*")
+@CrossOrigin(origins = {"http://localhost:4200", "http://127.0.0.1:4200"})
+@Tag(name = "CNN Emotion Analysis", description = "API para análisis de emociones usando CNN-VGG16")
 public class CNNEmotionController {
     
     private final CNNEmotionService cnnEmotionService;
@@ -199,14 +204,34 @@ public class CNNEmotionController {
      */
     @GetMapping("/health")
     public ResponseEntity<Map<String, Object>> healthCheck() {
-        Map<String, Object> health = Map.of(
-            "status", "UP",
-            "service", "CNN Emotion Analysis",
-            "timestamp", LocalDateTime.now(),
-            "version", "1.0.0"
-        );
-        
-        return ResponseEntity.ok(health);
+        try {
+            // Verificar estado del servicio Python
+            Map<String, Object> pythonHealth = cnnEmotionService.checkPythonServiceHealth();
+            
+            Map<String, Object> health = new HashMap<>();
+            health.put("status", pythonHealth.get("status"));
+            health.put("timestamp", LocalDateTime.now());
+            health.put("service", "CNN Emotion Analysis");
+            health.put("version", "1.0.0");
+            health.put("python_service", pythonHealth);
+            
+            boolean isHealthy = "healthy".equals(pythonHealth.get("status"));
+            
+            if (isHealthy) {
+                return ResponseEntity.ok(health);
+            } else {
+                return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(health);
+            }
+        } catch (Exception e) {
+            Map<String, Object> health = new HashMap<>();
+            health.put("status", "unhealthy");
+            health.put("timestamp", LocalDateTime.now());
+            health.put("service", "CNN Emotion Analysis");
+            health.put("version", "1.0.0");
+            health.put("error", e.getMessage());
+            
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(health);
+        }
     }
     
     /**

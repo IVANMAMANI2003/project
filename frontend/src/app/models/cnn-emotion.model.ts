@@ -8,7 +8,7 @@ export interface CNNEmotionAnalysisRequest {
   class_session_id?: string;
   model_type?: 'custom' | 'vgg16';
   detect_faces?: boolean;
-  context_type?: 'attendance' | 'monitoring' | 'analysis';
+  context_type?: 'attendance' | 'monitoring' | 'analysis' | 'real_time';
   save_prediction?: boolean;
   save_image?: boolean;
   session_context?: string;

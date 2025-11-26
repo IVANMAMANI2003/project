@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, ViewChild, ElementRef } from '@angular/core';
+import { Component, OnInit, OnDestroy, ViewChild, ElementRef, CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatCardModule } from '@angular/material/card';
@@ -14,6 +14,8 @@ import { MatSnackBarModule, MatSnackBar } from '@angular/material/snack-bar';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
 import { NgxChartsModule } from '@swimlane/ngx-charts';
 import { Subscription } from 'rxjs';
 
@@ -22,8 +24,7 @@ import {
   CNNEmotionAnalysisRequest, 
   CNNEmotionAnalysisResponse,
   CNNEmotionPrediction,
-  EmotionChartData,
-  EmotionStatistics
+  EmotionChartData
 } from '../models/cnn-emotion.model';
 
 /**
@@ -49,8 +50,11 @@ import {
     MatProgressBarModule,
     MatChipsModule,
     MatTooltipModule,
+    MatFormFieldModule,
+    MatInputModule,
     NgxChartsModule
   ],
+  schemas: [CUSTOM_ELEMENTS_SCHEMA],
   template: `
     <div class="cnn-emotion-container">
       <!-- Header -->
@@ -122,26 +126,65 @@ import {
                     
                     <button mat-raised-button 
                             color="accent"
-                            (click)="captureImage()"
+                            (click)="captureFromCamera()"
                             [disabled]="!cameraActive || isAnalyzing">
                       <mat-icon>camera</mat-icon>
                       Capturar
                     </button>
                   </div>
 
-                  <!-- Subir archivo -->
-                  <div class="file-upload">
-                    <input #fileInput 
-                           type="file" 
-                           accept="image/*" 
-                           (change)="onFileSelected($event)"
-                           style="display: none">
-                    <button mat-stroked-button 
-                            (click)="fileInput.click()"
-                            [disabled]="isAnalyzing">
-                      <mat-icon>upload</mat-icon>
-                      Subir Imagen
-                    </button>
+                  <!-- Opciones de captura -->
+                  <div class="capture-options">
+                    <!-- Subir archivo -->
+                    <div class="file-upload">
+                      <input #fileInput 
+                             type="file" 
+                             accept="image/*" 
+                             (change)="onFileSelected($event)"
+                             style="display: none">
+                      <button mat-stroked-button 
+                              (click)="fileInput.click()"
+                              [disabled]="isAnalyzing">
+                        <mat-icon>upload</mat-icon>
+                        Subir Imagen
+                      </button>
+                    </div>
+
+                    <!-- Cámara web -->
+                    <div class="camera-controls">
+                      <button mat-stroked-button 
+                              color="accent"
+                              (click)="toggleCamera()"
+                              [disabled]="isAnalyzing">
+                        <mat-icon>{{ cameraActive ? 'videocam_off' : 'videocam' }}</mat-icon>
+                        {{ cameraActive ? 'Detener' : 'Cámara' }}
+                      </button>
+                      
+                      <button mat-raised-button 
+                              color="primary"
+                              (click)="captureFromCamera()"
+                              [disabled]="!cameraActive || isAnalyzing"
+                              *ngIf="cameraActive">
+                        <mat-icon>camera_alt</mat-icon>
+                        Capturar
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- Vista previa de cámara -->
+                  <div class="camera-preview" *ngIf="cameraActive">
+                    <video #videoElement 
+                           autoplay 
+                           playsinline
+                           muted
+                           [style.width.px]="320"
+                           [style.height.px]="240">
+                    </video>
+                    <canvas #canvasElement 
+                            [style.display]="'none'"
+                            [width]="320" 
+                            [height]="240">
+                    </canvas>
                   </div>
 
                 </mat-card-content>
@@ -172,6 +215,12 @@ import {
 
                     <mat-slide-toggle [(ngModel)]="savePrediction">
                       Guardar predicción en BD
+                    </mat-slide-toggle>
+
+                    <mat-slide-toggle [(ngModel)]="realTimeAnalysis"
+                                      (change)="toggleRealTimeAnalysis()"
+                                      [disabled]="!cameraActive">
+                      Análisis en tiempo real
                     </mat-slide-toggle>
                   </div>
 
@@ -240,7 +289,7 @@ import {
                       [yAxis]="true"
                       [showXAxisLabel]="true"
                       [showYAxisLabel]="true"
-                      xAxisLabel="Probabilidad"
+                      xAxisLabel="Probabilidad (%)"
                       yAxisLabel="Emociones"
                       [colorScheme]="colorScheme"
                       [animations]="true"
@@ -259,11 +308,11 @@ import {
                         </mat-chip>
                         <mat-chip>
                           <mat-icon>memory</mat-icon>
-                          {{ lastAnalysisResult.model_info?.type || 'N/A' }}
+                          {{ lastAnalysisResult.model_info.type || 'N/A' }}
                         </mat-chip>
                         <mat-chip>
                           <mat-icon>computer</mat-icon>
-                          {{ lastAnalysisResult.model_info?.device || 'N/A' }}
+                          {{ lastAnalysisResult.model_info.device || 'N/A' }}
                         </mat-chip>
                       </mat-chip-set>
                     </div>
@@ -439,6 +488,7 @@ import {
                   [legend]="true"
                   [labels]="true"
                   [doughnut]="false"
+                  [view]="[600, 400]"
                   [colorScheme]="colorScheme"
                   [animations]="true">
                 </ngx-charts-pie-chart>
@@ -528,6 +578,7 @@ import {
 })
 export class CNNEmotionAnalysisComponent implements OnInit, OnDestroy {
   @ViewChild('videoElement') videoElement!: ElementRef<HTMLVideoElement>;
+  @ViewChild('canvasElement') canvasElement!: ElementRef<HTMLCanvasElement>;
   @ViewChild('fileInput') fileInput!: ElementRef<HTMLInputElement>;
 
   // Estado de la aplicación
@@ -535,11 +586,19 @@ export class CNNEmotionAnalysisComponent implements OnInit, OnDestroy {
   cameraActive = false;
   isAnalyzing = false;
   capturedImage: string | null = null;
+  
+  // Manejo de cámara
+  private mediaStream: MediaStream | null = null;
 
   // Configuración
   selectedModelType: 'custom' | 'vgg16' = 'custom';
   detectFaces = true;
   savePrediction = true;
+  realTimeAnalysis = false;
+  
+  // Análisis en tiempo real
+  private realTimeInterval: any = null;
+  private readonly REAL_TIME_INTERVAL = 2000; // 2 segundos
 
   // Resultados
   lastAnalysisResult: CNNEmotionAnalysisResponse | null = null;
@@ -565,12 +624,10 @@ export class CNNEmotionAnalysisComponent implements OnInit, OnDestroy {
   // Emociones soportadas
   supportedEmotions = ['happy', 'sad', 'angry', 'surprise', 'fear', 'disgust', 'neutral'];
 
-  private subscriptions: Subscription[] = [];
-  private mediaStream: MediaStream | null = null;
-
+  private readonly subscriptions: Subscription[] = [];
   constructor(
-    private cnnEmotionService: CNNEmotionService,
-    private snackBar: MatSnackBar
+    private readonly cnnEmotionService: CNNEmotionService,
+    private readonly snackBar: MatSnackBar
   ) {}
 
   ngOnInit(): void {
@@ -603,7 +660,7 @@ export class CNNEmotionAnalysisComponent implements OnInit, OnDestroy {
       next: (response) => {
         this.modelOnline = response.status === 'healthy';
       },
-      error: () => {
+      error: (error: any) => {
         this.modelOnline = false;
       }
     });
@@ -613,54 +670,6 @@ export class CNNEmotionAnalysisComponent implements OnInit, OnDestroy {
   private loadInitialData(): void {
     this.loadPredictions();
     this.loadStatistics();
-  }
-
-  // === CÁMARA ===
-
-  async toggleCamera(): Promise<void> {
-    if (this.cameraActive) {
-      this.stopCamera();
-    } else {
-      await this.startCamera();
-    }
-  }
-
-  private async startCamera(): Promise<void> {
-    try {
-      this.mediaStream = await navigator.mediaDevices.getUserMedia({ 
-        video: { width: 640, height: 480 } 
-      });
-      
-      if (this.videoElement) {
-        this.videoElement.nativeElement.srcObject = this.mediaStream;
-        this.cameraActive = true;
-      }
-    } catch (error) {
-      console.error('Error accediendo a la cámara:', error);
-      this.showError('No se pudo acceder a la cámara');
-    }
-  }
-
-  private stopCamera(): void {
-    if (this.mediaStream) {
-      this.mediaStream.getTracks().forEach(track => track.stop());
-      this.mediaStream = null;
-    }
-    this.cameraActive = false;
-  }
-
-  captureImage(): void {
-    if (!this.videoElement || !this.cameraActive) return;
-
-    const video = this.videoElement.nativeElement;
-    const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext('2d');
-
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    ctx?.drawImage(video, 0, 0);
-
-    this.capturedImage = canvas.toDataURL('image/jpeg');
   }
 
   clearImage(): void {
@@ -688,6 +697,160 @@ export class CNNEmotionAnalysisComponent implements OnInit, OnDestroy {
       console.error('Error procesando imagen:', error);
       this.showError('Error procesando la imagen');
     }
+  }
+
+  // === CÁMARA ===
+
+  async toggleCamera(): Promise<void> {
+    if (this.cameraActive) {
+      this.stopCamera();
+    } else {
+      await this.startCamera();
+    }
+  }
+
+  private async startCamera(): Promise<void> {
+    try {
+      this.mediaStream = await navigator.mediaDevices.getUserMedia({
+        video: { 
+          width: { ideal: 640 },
+          height: { ideal: 480 },
+          facingMode: 'user'
+        }
+      });
+      
+      if (this.videoElement?.nativeElement) {
+        this.videoElement.nativeElement.srcObject = this.mediaStream;
+        this.cameraActive = true;
+        this.showSuccess('Cámara activada correctamente');
+      }
+    } catch (error) {
+      console.error('Error accediendo a la cámara:', error);
+      this.showError('No se pudo acceder a la cámara. Verifica los permisos.');
+    }
+  }
+
+  private stopCamera(): void {
+    // Detener análisis en tiempo real
+    if (this.realTimeAnalysis) {
+      this.realTimeAnalysis = false;
+      this.stopRealTimeAnalysis();
+    }
+
+    if (this.mediaStream) {
+      this.mediaStream.getTracks().forEach(track => track.stop());
+      this.mediaStream = null;
+    }
+    
+    if (this.videoElement?.nativeElement) {
+      this.videoElement.nativeElement.srcObject = null;
+    }
+    
+    this.cameraActive = false;
+    this.showSuccess('Cámara desactivada');
+  }
+
+  captureFromCamera(): void {
+    if (!this.cameraActive || !this.videoElement?.nativeElement || !this.canvasElement?.nativeElement) {
+      this.showError('Cámara no disponible');
+      return;
+    }
+
+    const video = this.videoElement.nativeElement;
+    const canvas = this.canvasElement.nativeElement;
+    const context = canvas.getContext('2d');
+
+    if (!context) {
+      this.showError('Error capturando imagen');
+      return;
+    }
+
+    // Capturar frame del video
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    // Convertir a base64
+    this.capturedImage = canvas.toDataURL('image/jpeg', 0.8);
+    this.showSuccess('Imagen capturada correctamente');
+    
+    // Opcional: detener cámara después de capturar
+    // this.stopCamera();
+  }
+
+  toggleRealTimeAnalysis(): void {
+    if (this.realTimeAnalysis) {
+      this.startRealTimeAnalysis();
+    } else {
+      this.stopRealTimeAnalysis();
+    }
+  }
+
+  private startRealTimeAnalysis(): void {
+    if (!this.cameraActive) {
+      this.showWarning('Activa la cámara primero para análisis en tiempo real');
+      this.realTimeAnalysis = false;
+      return;
+    }
+
+    this.realTimeInterval = setInterval(() => {
+      if (this.cameraActive && !this.isAnalyzing) {
+        this.captureAndAnalyzeRealTime();
+      }
+    }, this.REAL_TIME_INTERVAL);
+
+    this.showInfo('Análisis en tiempo real activado');
+  }
+
+  private stopRealTimeAnalysis(): void {
+    if (this.realTimeInterval) {
+      clearInterval(this.realTimeInterval);
+      this.realTimeInterval = null;
+    }
+    this.showInfo('Análisis en tiempo real desactivado');
+  }
+
+  private async captureAndAnalyzeRealTime(): Promise<void> {
+    if (!this.cameraActive || !this.videoElement?.nativeElement || !this.canvasElement?.nativeElement) {
+      return;
+    }
+
+    const video = this.videoElement.nativeElement;
+    const canvas = this.canvasElement.nativeElement;
+    const context = canvas.getContext('2d');
+
+    if (!context) return;
+
+    // Capturar frame silenciosamente
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    const imageData = canvas.toDataURL('image/jpeg', 0.6);
+    const base64 = imageData.split(',')[1];
+
+    // Análisis silencioso (sin guardar en BD)
+    const request: CNNEmotionAnalysisRequest = {
+      image_base64: base64,
+      model_type: this.selectedModelType,
+      detect_faces: this.detectFaces,
+      save_prediction: false, // No guardar en tiempo real
+      context_type: 'real_time'
+    };
+
+    this.cnnEmotionService.analyzeEmotion(request).subscribe({
+      next: (response) => {
+        if (response.success) {
+          // Actualizar solo los gráficos, sin notificaciones
+          this.lastAnalysisResult = response;
+          this.updateProbabilitiesChart();
+        }
+      },
+      error: (error) => {
+        console.warn('Error en análisis tiempo real:', error);
+        // No mostrar errores en tiempo real para no molestar al usuario
+      }
+    });
   }
 
   // === ANÁLISIS ===
@@ -718,7 +881,7 @@ export class CNNEmotionAnalysisComponent implements OnInit, OnDestroy {
             this.showError(response.message || 'Error en el análisis');
           }
         },
-        error: (error) => {
+        error: (error: any) => {
           console.error('Error en análisis:', error);
           this.showError('Error comunicándose con el servidor');
         }
@@ -744,7 +907,7 @@ export class CNNEmotionAnalysisComponent implements OnInit, OnDestroy {
   // === HISTORIAL ===
 
   loadPredictions(): void {
-    let observable;
+    let observable: any;
 
     if (this.filterStartDate && this.filterEndDate) {
       const startDate = new Date(this.filterStartDate);
@@ -758,7 +921,7 @@ export class CNNEmotionAnalysisComponent implements OnInit, OnDestroy {
       next: (response: any) => {
         this.predictions = Array.isArray(response) ? response : response.content || [];
       },
-      error: (error) => {
+      error: (error: any) => {
         console.error('Error cargando predicciones:', error);
         this.showError('Error cargando el historial');
       }
@@ -780,7 +943,7 @@ export class CNNEmotionAnalysisComponent implements OnInit, OnDestroy {
         // Calcular estadísticas adicionales
         this.calculateAdditionalStats();
       },
-      error: (error) => {
+      error: (error: any) => {
         console.error('Error cargando estadísticas:', error);
         this.showError('Error cargando las estadísticas');
       }
@@ -833,16 +996,38 @@ export class CNNEmotionAnalysisComponent implements OnInit, OnDestroy {
   // === NOTIFICACIONES ===
 
   private showSuccess(message: string): void {
-    this.snackBar.open(message, 'Cerrar', {
+    this.snackBar.open(`✅ ${message}`, 'Cerrar', {
       duration: 3000,
-      panelClass: ['success-snackbar']
+      panelClass: ['success-snackbar'],
+      horizontalPosition: 'end',
+      verticalPosition: 'top'
     });
   }
 
   private showError(message: string): void {
-    this.snackBar.open(message, 'Cerrar', {
+    this.snackBar.open(`❌ ${message}`, 'Cerrar', {
       duration: 5000,
-      panelClass: ['error-snackbar']
+      panelClass: ['error-snackbar'],
+      horizontalPosition: 'end',
+      verticalPosition: 'top'
+    });
+  }
+
+  private showWarning(message: string): void {
+    this.snackBar.open(`⚠️ ${message}`, 'Cerrar', {
+      duration: 4000,
+      panelClass: ['warning-snackbar'],
+      horizontalPosition: 'end',
+      verticalPosition: 'top'
+    });
+  }
+
+  private showInfo(message: string): void {
+    this.snackBar.open(`ℹ️ ${message}`, 'Cerrar', {
+      duration: 3000,
+      panelClass: ['info-snackbar'],
+      horizontalPosition: 'end',
+      verticalPosition: 'top'
     });
   }
 }

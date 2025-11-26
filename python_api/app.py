@@ -82,9 +82,13 @@ def initialize_models():
         
         # Inicializar modelo CNN-VGG16 para emociones
         try:
-            from models.model_ccna_vgg16 import EmotionPredictor
-            model_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), 
-                                    'models', 'model-ccna-vgg16', 'best_emotion_model.pth')
+            # Agregar la ruta del modelo al path de Python
+            model_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'models', 'model-ccna-vgg16')
+            if model_dir not in sys.path:
+                sys.path.append(model_dir)
+            
+            from emotion_predictor import EmotionPredictor
+            model_path = os.path.join(model_dir, 'best_emotion_model.pth')
             
             if os.path.exists(model_path):
                 cnn_emotion_predictor = EmotionPredictor(
@@ -146,14 +150,6 @@ def image_to_base64(image):
         logger.error(f"Error al codificar imagen: {e}")
         return None
 
-@app.route('/health', methods=['GET'])
-def health_check():
-    """Endpoint de verificación de salud"""
-    return jsonify({
-        'status': 'healthy',
-        'timestamp': datetime.now().isoformat(),
-        'models_loaded': face_model is not None and emotion_model is not None
-    })
 
 @app.route('/recognize', methods=['POST'])
 @app.route('/recognize_face', methods=['POST'])
@@ -1278,9 +1274,9 @@ def get_cnn_model_info():
         }), 500
 
 @app.route('/health', methods=['GET'])
-def health_check():
+def health_check_extended():
     """
-    Health check de la API
+    Health check extendido de la API
     """
     models_status = {
         'face_recognition': face_model is not None,
