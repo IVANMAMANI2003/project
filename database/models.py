@@ -36,6 +36,7 @@ class Student(Base):
     attendances = relationship("Attendance", back_populates="student")
     emotion_records = relationship("EmotionRecord", back_populates="student")
     conversations = relationship("Conversation", foreign_keys="Conversation.student_id", back_populates="student")
+    cnn_emotion_predictions = relationship("CNNEmotionPrediction", back_populates="student")
     
     def __repr__(self):
         return f"<Student(id='{self.id}', name='{self.first_name} {self.last_name}', code='{self.student_code}')>"
@@ -63,6 +64,7 @@ class ClassSession(Base):
     # Relaciones
     attendances = relationship("Attendance", back_populates="class_session")
     emotion_records = relationship("EmotionRecord", back_populates="class_session")
+    cnn_emotion_predictions = relationship("CNNEmotionPrediction", back_populates="class_session")
     
     def __repr__(self):
         return f"<ClassSession(id='{self.id}', name='{self.session_name}', course='{self.course_code}')>"
@@ -265,3 +267,101 @@ class CnnEmotionRecord(Base):
     
     def __repr__(self):
         return f"<CnnEmotionRecord(id='{self.id}', emotion='{self.emotion_detected}', confidence='{self.confidence_score}')>"
+
+class CNNEmotionPrediction(Base):
+    """
+    Modelo para predicciones de emociones usando CNN-VGG16.
+    Registra análisis de imágenes faciales con el modelo de deep learning.
+    """
+    __tablename__ = 'cnn_emotion_predictions'
+    
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    student_id = Column(String(36), ForeignKey('students.id'), nullable=True, index=True)  # Opcional si no se reconoce
+    class_session_id = Column(String(36), ForeignKey('class_sessions.id'), nullable=True, index=True)  # Opcional
+    
+    # Información de la imagen
+    image_path = Column(String(500), nullable=True)  # Ruta de la imagen original
+    image_base64 = Column(Text, nullable=True)  # Imagen en base64 si se almacena
+    image_width = Column(Integer, nullable=True)
+    image_height = Column(Integer, nullable=True)
+    
+    # Información del modelo
+    model_type = Column(String(50), nullable=False, default='custom')  # 'custom' o 'vgg16'
+    model_version = Column(String(50), nullable=True)  # Versión del modelo usado
+    device_used = Column(String(20), nullable=False, default='cpu')  # 'cpu' o 'cuda'
+    
+    # Detección de rostros
+    faces_detected = Column(Integer, nullable=False, default=1)
+    face_bbox_x = Column(Integer, nullable=True)  # Coordenadas del rostro principal
+    face_bbox_y = Column(Integer, nullable=True)
+    face_bbox_width = Column(Integer, nullable=True)
+    face_bbox_height = Column(Integer, nullable=True)
+    
+    # Predicción principal
+    predicted_emotion = Column(String(50), nullable=False, index=True)  # Emoción predicha
+    confidence_score = Column(Float, nullable=False, index=True)  # Confianza de la predicción
+    emotion_emoji = Column(String(10), nullable=True)  # Emoji asociado
+    
+    # Probabilidades de todas las emociones (JSON)
+    all_probabilities = Column(Text, nullable=True)  # JSON: {"happy": 0.85, "sad": 0.02, ...}
+    
+    # Probabilidades individuales para consultas rápidas
+    prob_angry = Column(Float, nullable=True)
+    prob_disgust = Column(Float, nullable=True)
+    prob_fear = Column(Float, nullable=True)
+    prob_happy = Column(Float, nullable=True)
+    prob_neutral = Column(Float, nullable=True)
+    prob_sad = Column(Float, nullable=True)
+    prob_surprise = Column(Float, nullable=True)
+    
+    # Metadatos del análisis
+    processing_time_ms = Column(Float, nullable=True)  # Tiempo de procesamiento en ms
+    analysis_timestamp = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
+    is_verified = Column(Boolean, default=False)  # Si fue verificado manualmente
+    verification_notes = Column(Text, nullable=True)
+    
+    # Contexto adicional
+    context_type = Column(String(50), nullable=True)  # 'attendance', 'monitoring', 'analysis'
+    session_context = Column(Text, nullable=True)  # JSON con contexto adicional
+    
+    # Timestamps
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # Relaciones
+    student = relationship("Student", back_populates="cnn_emotion_predictions")
+    class_session = relationship("ClassSession", back_populates="cnn_emotion_predictions")
+    
+    def __repr__(self):
+        return f"<CNNEmotionPrediction(id='{self.id}', emotion='{self.predicted_emotion}', confidence={self.confidence_score:.3f})>"
+    
+    @property
+    def emotion_summary(self):
+        """Resumen de la predicción de emoción"""
+        return {
+            'emotion': self.predicted_emotion,
+            'confidence': self.confidence_score,
+            'emoji': self.emotion_emoji,
+            'timestamp': self.analysis_timestamp.isoformat() if self.analysis_timestamp else None
+        }
+    
+    @property
+    def probabilities_dict(self):
+        """Convierte las probabilidades JSON a diccionario"""
+        if self.all_probabilities:
+            import json
+            try:
+                return json.loads(self.all_probabilities)
+            except:
+                pass
+        
+        # Fallback usando columnas individuales
+        return {
+            'angry': self.prob_angry or 0.0,
+            'disgust': self.prob_disgust or 0.0,
+            'fear': self.prob_fear or 0.0,
+            'happy': self.prob_happy or 0.0,
+            'neutral': self.prob_neutral or 0.0,
+            'sad': self.prob_sad or 0.0,
+            'surprise': self.prob_surprise or 0.0
+        }

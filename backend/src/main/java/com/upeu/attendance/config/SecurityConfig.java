@@ -28,7 +28,7 @@ public class SecurityConfig {
                 // Permitir acceso público a todos los endpoints
                 .anyRequest().permitAll()
             )
-            .headers(headers -> headers.frameOptions().disable());
+            .headers(headers -> headers.frameOptions().disable());  // Deshabilitar protección X-Frame-Options para permitir iFrames
 
         return http.build();
     }

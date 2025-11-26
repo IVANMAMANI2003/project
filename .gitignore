@@ -167,6 +167,9 @@ models/*.pb
 /data-entrenamiento/
 /data-entrenamiento/dataset-emotions/
 /data-entrenamiento/dataset-asistencia/
+/data-entrenamiento/data-ccna-vgg16/
+
+/entrenar/
 
 # Student photos (large files)
 backend/src/main/resources/static/student-photos/
