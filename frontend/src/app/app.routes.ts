@@ -35,6 +35,14 @@ export const routes: Routes = [
     loadComponent: () => import('./voice-recognition/voice-recognition.component').then(m => m.VoiceRecognitionComponent)
   },
   {
+    path: 'facial-emotion-recognition',
+    loadComponent: () => import('./facial-emotion-recognition/facial-emotion-recognition.component').then(m => m.FacialEmotionRecognitionComponent)
+  },
+  {
+    path: 'cnn-face',
+    loadComponent: () => import('./cnn-face-recognition/cnn-face-recognition.component').then(m => m.CnnFaceRecognitionComponent)
+  },
+  {
     path: '**',
     redirectTo: '/dashboard'
   }

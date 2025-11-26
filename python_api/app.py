@@ -4,6 +4,7 @@ Sistema de Reconocimiento Facial y Detección de Emociones
 """
 
 import base64
+import json
 import logging
 import os
 import sys
@@ -20,6 +21,8 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config_laptop import Config
 from database.database_manager import DatabaseManager
 from models.emotion_detection import EmotionDetectionModel
+from models.emotion_face import \
+    EmotionDetectionModel as FacialEmotionDetectionModel
 # Importar módulos del sistema existente
 from models.face_recognition import FaceRecognitionModel
 
@@ -41,13 +44,15 @@ CORS(app, resources={
 # Inicializar modelos
 face_model = None
 emotion_model = None
+facial_emotion_model = None  # Modelo específico para reconocimiento facial de emociones
+cnn_emotion_model = None  # Modelo CNN ResNet50 para emociones
 db_manager = None
 voice_fusion = None
 ollama_client = None
 
 def initialize_models():
     """Inicializa los modelos de reconocimiento facial y detección de emociones"""
-    global face_model, emotion_model, db_manager, voice_fusion, ollama_client
+    global face_model, emotion_model, facial_emotion_model, cnn_emotion_model, db_manager, voice_fusion, ollama_client
     
     try:
         logger.info("Inicializando modelos...")
@@ -59,6 +64,20 @@ def initialize_models():
         # Inicializar modelo de detección de emociones
         emotion_model = EmotionDetectionModel()
         logger.info("✅ Modelo de detección de emociones inicializado")
+        
+        # Inicializar modelo de detección de emociones faciales
+        facial_emotion_model = FacialEmotionDetectionModel()
+        logger.info("✅ Modelo de detección de emociones faciales inicializado")
+        
+        # Inicializar modelo CNN ResNet50 (opcional, puede fallar si no está entrenado)
+        try:
+            from models.cnn_emotion_detection import ResNet50EmotionModel
+            cnn_emotion_model = ResNet50EmotionModel()
+            logger.info("✅ Modelo CNN ResNet50 inicializado")
+        except Exception as e:
+            logger.warning(f"⚠️  Modelo CNN ResNet50 no disponible: {e}")
+            logger.info("   Entrena el modelo ejecutando: python models/cnn_emotion_detection/train_resnet50_emotion.py")
+            cnn_emotion_model = None
         
         # Inicializar gestor de base de datos
         db_manager = DatabaseManager()
@@ -74,6 +93,10 @@ def initialize_models():
 def base64_to_image(base64_string):
     """Convierte string base64 a imagen OpenCV"""
     try:
+        # Remover prefijo data:image/...;base64, si existe
+        if ',' in base64_string:
+            base64_string = base64_string.split(',')[1]
+        
         # Decodificar base64
         image_data = base64.b64decode(base64_string)
         
@@ -796,6 +819,339 @@ def generate_question():
         
     except Exception as e:
         logger.error(f"Error generando pregunta: {e}")
+        return jsonify({
+            'success': False,
+            'message': f'Error interno: {str(e)}'
+        }), 500
+
+@app.route('/facial-emotions/detect', methods=['POST'])
+def detect_facial_emotions():
+    """Endpoint para detección de emociones faciales (solo reconocimiento facial)"""
+    try:
+        data = request.get_json()
+        
+        if not data or 'image_base64' not in data:
+            return jsonify({
+                'success': False,
+                'message': 'Imagen base64 requerida'
+            }), 400
+        
+        if not facial_emotion_model:
+            return jsonify({
+                'success': False,
+                'message': 'Modelo de emociones faciales no disponible'
+            }), 500
+        
+        # Decodificar imagen
+        image = base64_to_image(data['image_base64'])
+        if image is None:
+            return jsonify({
+                'success': False,
+                'message': 'Error al decodificar imagen'
+            }), 400
+        
+        # Detectar emociones faciales
+        emotions = facial_emotion_model.detect_emotions_in_frame(image)
+        
+        if not emotions:
+            return jsonify({
+                'success': False,
+                'message': 'No se detectaron caras o emociones en la imagen'
+            }), 400
+        
+        # Obtener la primera emoción detectada
+        emotion_info = emotions[0]
+        
+        # Guardar imagen
+        image_filename = f"facial_emotion_{datetime.now().strftime('%Y%m%d_%H%M%S')}.jpg"
+        image_path = os.path.join('uploads', image_filename)
+        os.makedirs('uploads', exist_ok=True)
+        cv2.imwrite(image_path, image)
+        
+        # Convertir tipos numpy a tipos nativos de Python para JSON serialization
+        face_location = emotion_info.get('face_location')
+        if face_location is not None:
+            # Convertir tuple/array de numpy a lista de ints
+            try:
+                import numpy as np
+                if isinstance(face_location, (tuple, list, np.ndarray)):
+                    face_location = [int(x) for x in face_location]
+            except Exception as e:
+                logger.warning(f"Error convirtiendo face_location: {e}")
+                face_location = None
+        
+        # Convertir all_emotions a tipos nativos
+        all_emotions = emotion_info.get('all_emotions', {})
+        if all_emotions:
+            try:
+                import numpy as np
+                all_emotions_clean = {}
+                for key, value in all_emotions.items():
+                    if isinstance(value, (np.integer, np.floating)):
+                        all_emotions_clean[key] = float(value)
+                    elif isinstance(value, (int, float)):
+                        all_emotions_clean[key] = float(value)
+                    else:
+                        all_emotions_clean[key] = value
+                all_emotions = all_emotions_clean
+            except Exception as e:
+                logger.warning(f"Error convirtiendo all_emotions: {e}")
+        
+        # Preparar datos para guardar en BD
+        student_id = data.get('student_id')  # Opcional: si se reconoce al estudiante
+        
+        emotion_record_data = {
+            'student_id': student_id,
+            'emotion_detected': emotion_info.get('dominant_emotion', 'unknown'),
+            'confidence_score': float(emotion_info.get('emotion_confidence', 0.0)),
+            'all_emotions': all_emotions,
+            'face_location': face_location,
+            'image_path': image_path,
+            'image_base64': data.get('image_base64'),  # Guardar para preview
+            'notes': data.get('notes')
+        }
+        
+        # Guardar en la base de datos
+        emotion_record = None
+        if db_manager:
+            try:
+                emotion_record = db_manager.record_facial_emotion(emotion_record_data)
+                logger.info(f"Emoción facial registrada en BD: {emotion_record.id if emotion_record else 'Error'}")
+            except Exception as e:
+                logger.error(f"Error guardando emoción facial en BD: {e}")
+        
+        return jsonify({
+            'success': True,
+            'message': 'Emoción facial detectada exitosamente',
+            'data': {
+                'id': emotion_record.id if emotion_record else None,
+                'emotion': emotion_info.get('dominant_emotion', 'unknown'),
+                'confidence': float(emotion_info.get('emotion_confidence', 0.0)),
+                'all_emotions': all_emotions,
+                'face_location': face_location,
+                'image_path': image_path,
+                'detection_time': datetime.now().isoformat()
+            }
+        })
+        
+    except Exception as e:
+        logger.error(f"Error en detección de emociones faciales: {e}")
+        return jsonify({
+            'success': False,
+            'message': f'Error interno: {str(e)}'
+        }), 500
+
+@app.route('/facial-emotions', methods=['GET'])
+def get_facial_emotions():
+    """Endpoint para obtener historial de emociones faciales"""
+    try:
+        if not db_manager:
+            return jsonify({
+                'success': False,
+                'message': 'Base de datos no disponible'
+            }), 500
+        
+        # Parámetros de consulta
+        student_id = request.args.get('student_id')
+        limit = int(request.args.get('limit', 100))
+        offset = int(request.args.get('offset', 0))
+        
+        # Obtener emociones faciales
+        emotions = db_manager.get_facial_emotions(
+            student_id=student_id,
+            limit=limit,
+            offset=offset
+        )
+        
+        # Convertir a formato JSON
+        emotions_data = []
+        for emotion in emotions:
+            emotions_data.append({
+                'id': emotion.id,
+                'student_id': emotion.student_id,
+                'student_name': emotion.student.full_name if emotion.student else None,
+                'emotion_detected': emotion.emotion_detected,
+                'confidence_score': emotion.confidence_score,
+                'all_emotions': json.loads(emotion.all_emotions) if emotion.all_emotions else {},
+                'face_location': json.loads(emotion.face_location) if emotion.face_location else None,
+                'image_path': emotion.image_path,
+                'image_base64': emotion.image_base64,
+                'detection_time': emotion.detection_time.isoformat() if emotion.detection_time else None,
+                'notes': emotion.notes,
+                'created_at': emotion.created_at.isoformat() if emotion.created_at else None
+            })
+        
+        return jsonify({
+            'success': True,
+            'data': emotions_data,
+            'count': len(emotions_data)
+        })
+        
+    except Exception as e:
+        logger.error(f"Error al obtener emociones faciales: {e}")
+        return jsonify({
+            'success': False,
+            'message': f'Error interno: {str(e)}'
+        }), 500
+
+@app.route('/facial-emotions/<emotion_id>', methods=['GET'])
+def get_facial_emotion_by_id(emotion_id):
+    """Endpoint para obtener una emoción facial por ID"""
+    try:
+        if not db_manager:
+            return jsonify({
+                'success': False,
+                'message': 'Base de datos no disponible'
+            }), 500
+        
+        emotion = db_manager.get_facial_emotion_by_id(emotion_id)
+        
+        if not emotion:
+            return jsonify({
+                'success': False,
+                'message': 'Emoción facial no encontrada'
+            }), 404
+        
+        emotion_data = {
+            'id': emotion.id,
+            'student_id': emotion.student_id,
+            'student_name': emotion.student.full_name if emotion.student else None,
+            'emotion_detected': emotion.emotion_detected,
+            'confidence_score': emotion.confidence_score,
+            'all_emotions': json.loads(emotion.all_emotions) if emotion.all_emotions else {},
+            'face_location': json.loads(emotion.face_location) if emotion.face_location else None,
+            'image_path': emotion.image_path,
+            'image_base64': emotion.image_base64,
+            'detection_time': emotion.detection_time.isoformat() if emotion.detection_time else None,
+            'notes': emotion.notes,
+            'created_at': emotion.created_at.isoformat() if emotion.created_at else None
+        }
+        
+        return jsonify({
+            'success': True,
+            'data': emotion_data
+        })
+        
+    except Exception as e:
+        logger.error(f"Error al obtener emoción facial: {e}")
+        return jsonify({
+            'success': False,
+            'message': f'Error interno: {str(e)}'
+        }), 500
+
+@app.route('/cnn-face/detect', methods=['POST'])
+def detect_cnn_emotions():
+    """Endpoint para detección de emociones faciales usando modelo CNN ResNet50"""
+    try:
+        data = request.get_json()
+        
+        if not data or 'image_base64' not in data:
+            return jsonify({
+                'success': False,
+                'message': 'Imagen base64 requerida'
+            }), 400
+        
+        if not cnn_emotion_model:
+            return jsonify({
+                'success': False,
+                'message': 'Modelo CNN ResNet50 no disponible. Entrena el modelo primero.'
+            }), 500
+        
+        # Decodificar imagen
+        image = base64_to_image(data['image_base64'])
+        if image is None:
+            return jsonify({
+                'success': False,
+                'message': 'Error al decodificar imagen'
+            }), 400
+        
+        # Detectar emociones con CNN
+        results = cnn_emotion_model.detect_emotions_in_frame(image)
+        
+        if not results:
+            return jsonify({
+                'success': False,
+                'message': 'No se detectaron caras o emociones en la imagen'
+            }), 400
+        
+        # Obtener la primera emoción detectada
+        emotion_info = results[0]
+        
+        # Guardar imagen
+        image_filename = f"cnn_emotion_{datetime.now().strftime('%Y%m%d_%H%M%S')}.jpg"
+        image_path = os.path.join('uploads', image_filename)
+        os.makedirs('uploads', exist_ok=True)
+        cv2.imwrite(image_path, image)
+        
+        # Convertir tipos numpy a tipos nativos de Python para JSON serialization
+        face_box = emotion_info.get('face_box')
+        if face_box is not None:
+            try:
+                import numpy as np
+                if isinstance(face_box, dict):
+                    face_box = {k: int(v) if isinstance(v, (np.integer, int)) else v 
+                               for k, v in face_box.items()}
+            except Exception as e:
+                logger.warning(f"Error convirtiendo face_box: {e}")
+                face_box = None
+        
+        # Convertir all_emotions a tipos nativos
+        all_emotions = emotion_info.get('all_emotions', {})
+        if all_emotions:
+            try:
+                import numpy as np
+                all_emotions_clean = {}
+                for key, value in all_emotions.items():
+                    if isinstance(value, (np.integer, np.floating)):
+                        all_emotions_clean[key] = float(value)
+                    elif isinstance(value, (int, float)):
+                        all_emotions_clean[key] = float(value)
+                    else:
+                        all_emotions_clean[key] = value
+                all_emotions = all_emotions_clean
+            except Exception as e:
+                logger.warning(f"Error convirtiendo all_emotions: {e}")
+        
+        # Preparar datos para guardar en BD
+        student_id = data.get('student_id')  # Opcional: si se reconoce al estudiante
+        
+        emotion_record_data = {
+            'student_id': student_id,
+            'emotion_detected': emotion_info.get('dominant_emotion', 'unknown'),
+            'confidence_score': float(emotion_info.get('confidence', 0.0)),
+            'all_emotions': all_emotions,
+            'face_box': face_box,
+            'image_path': image_path,
+            'image_base64': data.get('image_base64'),  # Guardar para preview
+            'model_version': 'resnet50',
+            'notes': data.get('notes')
+        }
+        
+        # Guardar en la base de datos
+        emotion_record = None
+        if db_manager:
+            try:
+                emotion_record = db_manager.record_cnn_emotion(emotion_record_data)
+                logger.info(f"Emoción CNN registrada en BD: {emotion_record.id if emotion_record else 'Error'}")
+            except Exception as e:
+                logger.error(f"Error guardando emoción CNN en BD: {e}")
+        
+        return jsonify({
+            'success': True,
+            'message': 'Emoción detectada con CNN exitosamente',
+            'data': {
+                'id': emotion_record.id if emotion_record else None,
+                'emotion': emotion_info.get('dominant_emotion', 'unknown'),
+                'confidence': float(emotion_info.get('confidence', 0.0)),
+                'all_emotions': all_emotions,
+                'face_box': face_box,
+                'image_path': image_path,
+                'detection_time': datetime.now().isoformat()
+            }
+        })
+        
+    except Exception as e:
+        logger.error(f"Error en detección de emociones CNN: {e}")
         return jsonify({
             'success': False,
             'message': f'Error interno: {str(e)}'

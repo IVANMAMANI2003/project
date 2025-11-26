@@ -19,16 +19,18 @@ class Student(Base):
     __tablename__ = 'students'
     
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
-    student_code = Column(String(20), unique=True, nullable=False, index=True)
-    first_name = Column(String(100), nullable=False)
-    last_name = Column(String(100), nullable=False)
+    student_code = Column(String(255), unique=True, nullable=False, index=True)  # Actualizado de String(20) a String(255)
+    first_name = Column(String(255), nullable=False)  # Actualizado de String(100) a String(255)
+    last_name = Column(String(255), nullable=False)  # Actualizado de String(100) a String(255)
     email = Column(String(255), unique=True, nullable=True)
-    phone = Column(String(20), nullable=True)
-    career = Column(String(100), nullable=True)
+    phone = Column(String(255), nullable=True)  # Actualizado de String(20) a String(255)
+    career = Column(String(255), nullable=True)  # Actualizado de String(100) a String(255)
     semester = Column(Integer, nullable=True)
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    face_encoding = Column(Text, nullable=True)  # Agregado según backup
+    profile_image_path = Column(String(255), nullable=True)  # Agregado según backup
     
     # Relaciones
     attendances = relationship("Attendance", back_populates="student")
@@ -74,12 +76,20 @@ class Attendance(Base):
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     student_id = Column(String(36), ForeignKey('students.id'), nullable=False)
     class_session_id = Column(String(36), ForeignKey('class_sessions.id'), nullable=False)
-    attendance_time = Column(DateTime, default=datetime.utcnow)
+    attendance_time = Column(DateTime, default=datetime.utcnow, nullable=True)
     confidence_score = Column(Float, nullable=True)
     face_encoding_data = Column(Text, nullable=True)  # JSON serializado
     is_verified = Column(Boolean, default=False)
     verification_notes = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=True)
+    # Campos adicionales según backup SQL
+    attendance_date_time = Column(DateTime, default=datetime.utcnow, nullable=False)  # NOT NULL según backup
+    emotion_confidence = Column(Float, nullable=True)
+    emotion_detected = Column(String(255), nullable=True)
+    image_path = Column(String(255), nullable=True)
+    notes = Column(String(255), nullable=True)
+    status = Column(String(255), default='present', nullable=False)  # NOT NULL según backup, default='present'
+    type = Column(String(255), default='face_recognition', nullable=False)  # NOT NULL según backup, default='face_recognition'
     
     # Relaciones
     student = relationship("Student", back_populates="attendances")
@@ -111,6 +121,30 @@ class EmotionRecord(Base):
     
     def __repr__(self):
         return f"<EmotionRecord(id='{self.id}', emotion='{self.emotion_detected}', confidence='{self.confidence_score}')>"
+
+class FacialEmotionRecord(Base):
+    """
+    Modelo para registros de emociones faciales detectadas (solo reconocimiento facial, sin voz).
+    """
+    __tablename__ = 'facial_emotion_records'
+    
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    student_id = Column(String(36), ForeignKey('students.id'), nullable=True)  # Puede ser null si no se reconoce la cara
+    emotion_detected = Column(String(50), nullable=False)  # Emoción dominante detectada
+    confidence_score = Column(Float, nullable=False)  # Confianza de la emoción dominante
+    all_emotions = Column(Text, nullable=True)  # JSON con todas las emociones y sus probabilidades
+    face_location = Column(Text, nullable=True)  # JSON con ubicación de la cara (top, right, bottom, left)
+    image_path = Column(String(500), nullable=True)  # Ruta de la imagen guardada
+    image_base64 = Column(Text, nullable=True)  # Imagen en base64 (opcional, para preview)
+    detection_time = Column(DateTime, default=datetime.utcnow, nullable=False)
+    notes = Column(Text, nullable=True)  # Notas adicionales
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    
+    # Relaciones
+    student = relationship("Student", foreign_keys=[student_id])
+    
+    def __repr__(self):
+        return f"<FacialEmotionRecord(id='{self.id}', emotion='{self.emotion_detected}', confidence='{self.confidence_score}')>"
 
 class SystemLog(Base):
     """
@@ -192,10 +226,8 @@ class ConversationTurn(Base):
     text_polarity = Column(Float, nullable=True)  # Polaridad del texto (-1.0 a 1.0)
     all_text_sentiment_scores = Column(Text, nullable=True)  # JSON con todos los sentimientos y scores
     
-    # Dimensiones del modelo avanzado de emoción (VAD)
-    valence = Column(Float, nullable=True)  # Valence (positivo/negativo)
-    arousal = Column(Float, nullable=True)  # Arousal (activación)
-    dominance = Column(Float, nullable=True)  # Dominance (dominancia)
+    # Nota: Las columnas valence, arousal, dominance no están en la base de datos actual según el backup
+    # Si se necesitan en el futuro, se deben agregar mediante una migración
     
     # Datos del bot
     bot_question = Column(Text, nullable=False)
@@ -208,3 +240,28 @@ class ConversationTurn(Base):
     
     def __repr__(self):
         return f"<ConversationTurn(id='{self.id}', turn_number={self.turn_number}, emotion='{self.user_emotion}')>"
+
+class CnnEmotionRecord(Base):
+    """
+    Modelo para registros de emociones detectadas usando el modelo CNN ResNet50.
+    """
+    __tablename__ = 'cnn_emotion_records'
+    
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    student_id = Column(String(36), ForeignKey('students.id'), nullable=True)  # Puede ser null si no se reconoce la cara
+    emotion_detected = Column(String(50), nullable=False)  # Emoción dominante detectada (Angry, Happy, Neutral, Sad, Surprise, etc.)
+    confidence_score = Column(Float, nullable=False)  # Confianza de la emoción dominante (0.0 - 1.0)
+    all_emotions = Column(Text, nullable=True)  # JSON con todas las emociones y sus probabilidades
+    face_box = Column(Text, nullable=True)  # JSON con ubicación de la cara (x, y, w, h)
+    image_path = Column(String(500), nullable=True)  # Ruta de la imagen guardada
+    image_base64 = Column(Text, nullable=True)  # Imagen en base64 (opcional, para preview)
+    model_version = Column(String(50), nullable=True, default='resnet50')  # Versión del modelo usado
+    detection_time = Column(DateTime, default=datetime.utcnow, nullable=False)
+    notes = Column(Text, nullable=True)  # Notas adicionales
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    
+    # Relaciones
+    student = relationship("Student", foreign_keys=[student_id])
+    
+    def __repr__(self):
+        return f"<CnnEmotionRecord(id='{self.id}', emotion='{self.emotion_detected}', confidence='{self.confidence_score}')>"

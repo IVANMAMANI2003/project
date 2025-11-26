@@ -413,6 +413,88 @@ db_manager = DatabaseManager()
 python setup_database_unified.py
 ```
 
+## 🔧 Solución de Problemas
+
+### **Error de DLL de PyTorch (Windows)**
+Si encuentras el error `[WinError 1114] Error loading "c10.dll"`:
+
+**Solución 1: Reinstalar PyTorch (CPU-only)**
+```bash
+# Desinstalar PyTorch actual
+pip uninstall torch torchvision torchaudio
+
+# Reinstalar versión CPU-only (más estable en Windows)
+pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
+```
+
+**Solución 2: Instalar Visual C++ Redistributables**
+1. Descargar e instalar: https://aka.ms/vs/17/release/vc_redist.x64.exe
+2. Reiniciar el sistema
+3. Reintentar la ejecución
+
+**Solución 3: Verificar conflictos de versiones**
+```bash
+# Ejecutar diagnóstico
+python diagnose_environment.py
+
+# Reinstalar todas las dependencias
+pip install --upgrade -r requirements.txt -r python_api/requirements.txt -r models/voice_ai_module/requirements.txt
+```
+
+### **Error: `ImportError: cannot import name 'ComplexWarning' from 'numpy.core.numeric'`**
+Este error ocurre cuando hay incompatibilidad entre numpy y scikit-learn.
+
+**Solución:**
+```bash
+# Actualizar scikit-learn a versión compatible
+pip install --upgrade scikit-learn>=1.3.0
+
+# O reinstalar todas las dependencias
+pip install --upgrade -r requirements.txt -r python_api/requirements.txt
+```
+
+### **Conflictos de Dependencias (protobuf, opencv-contrib-python)**
+Si ves errores como:
+- `mediapipe requires protobuf<5,>=4.25.3, but you have protobuf 4.21.12`
+- `opencv-contrib-python requires numpy<2.3.0,>=2, but you have numpy 1.26.4`
+
+**Solución Automática:**
+```bash
+# Ejecutar el script de corrección automática
+python fix_dependencies.py
+```
+
+**Solución Manual:**
+```bash
+# 1. Desinstalar opencv-contrib-python (conflicto con opencv-python)
+pip uninstall opencv-contrib-python
+
+# 2. Actualizar protobuf
+pip install --upgrade "protobuf>=4.25.3,<5.0.0"
+
+# 3. Reinstalar dependencias
+pip install --upgrade -r requirements.txt -r python_api/requirements.txt
+```
+
+### **Error: `No module named 'models.voice_ai_module.ser_emotion'`**
+Este error ocurre si se renombró o eliminó el archivo `ser_emotion.py`.
+
+**Solución:**
+- Verificar que `models/voice_ai_module/__init__.py` no importe módulos eliminados
+- El sistema ahora usa `ser_emotion_advanced.py` exclusivamente
+
+### **Diagnóstico Completo del Entorno**
+Ejecuta el script de diagnóstico para verificar todas las dependencias:
+```bash
+python diagnose_environment.py
+```
+
+Este script verificará:
+- ✅ Versiones de Python, NumPy, scikit-learn
+- ✅ PyTorch y detección de problemas de DLL
+- ✅ transformers, OpenCV, librosa
+- ✅ Compatibilidad entre paquetes
+
 ## 🚀 Despliegue
 
 ### **Docker (Recomendado)**
@@ -481,3 +563,13 @@ Para soporte técnico o consultas:
 El sistema está completamente configurado y listo para ser utilizado en un entorno universitario real. Combina las mejores tecnologías modernas para ofrecer una solución robusta, escalable y fácil de usar.
 
 **¡Bienvenido al futuro de la gestión de asistencias universitarias!** 🚀
+
+
+
+Instalar dependencias:
+pip install -r models/cnn_emotion_detection/requirements.txt
+
+Entrenar el modelo:
+python models/cnn_emotion_detection/train_resnet50_emotion.py
+Probar con cámara:
+python models/cnn_emotion_detection/test_resnet50_camera.py

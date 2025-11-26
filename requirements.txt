@@ -1,4 +1,6 @@
 opencv-python
+# Nota: Si tienes opencv-contrib-python instalado, desinstálalo primero:
+# pip uninstall opencv-contrib-python
 numpy
 pandas
 psycopg2-binary

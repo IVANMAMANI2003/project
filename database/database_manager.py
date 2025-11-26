@@ -14,9 +14,10 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from config import Config
 
-from .models import (Attendance, Base, ClassSession, Conversation,
-                     ConversationTurn, EmotionRecord, Student,
-                     SystemConfiguration, SystemLog)
+from .models import (Attendance, Base, ClassSession, CnnEmotionRecord,
+                     Conversation, ConversationTurn, EmotionRecord,
+                     FacialEmotionRecord, Student, SystemConfiguration,
+                     SystemLog)
 
 logger = logging.getLogger(__name__)
 
@@ -484,5 +485,134 @@ class DatabaseManager:
         except SQLAlchemyError as e:
             session.rollback()
             logger.error(f"Error al registrar log del sistema: {e}")
+        finally:
+            self.close_session(session)
+    
+    # Métodos para emociones faciales
+    def record_facial_emotion(self, emotion_data: Dict) -> Optional[FacialEmotionRecord]:
+        """
+        Registra una emoción facial detectada.
+        
+        Args:
+            emotion_data (Dict): Datos de la emoción facial
+                - student_id (str, optional): ID del estudiante si se reconoce
+                - emotion_detected (str): Emoción dominante detectada
+                - confidence_score (float): Confianza de la emoción
+                - all_emotions (str, optional): JSON con todas las emociones
+                - face_location (str, optional): JSON con ubicación de la cara
+                - image_path (str, optional): Ruta de la imagen guardada
+                - image_base64 (str, optional): Imagen en base64
+                - notes (str, optional): Notas adicionales
+            
+        Returns:
+            Optional[FacialEmotionRecord]: Registro de emoción facial o None si hay error
+        """
+        session = self.get_session()
+        try:
+            # Convertir diccionarios a JSON si es necesario
+            if 'all_emotions' in emotion_data and isinstance(emotion_data['all_emotions'], dict):
+                emotion_data['all_emotions'] = json.dumps(emotion_data['all_emotions'])
+            
+            if 'face_location' in emotion_data and isinstance(emotion_data['face_location'], (list, tuple, dict)):
+                emotion_data['face_location'] = json.dumps(emotion_data['face_location'])
+            
+            facial_emotion_record = FacialEmotionRecord(**emotion_data)
+            session.add(facial_emotion_record)
+            session.commit()
+            session.refresh(facial_emotion_record)
+            logger.info(f"Emoción facial registrada: {facial_emotion_record.emotion_detected}")
+            return facial_emotion_record
+        except SQLAlchemyError as e:
+            session.rollback()
+            logger.error(f"Error al registrar emoción facial: {e}")
+            return None
+        finally:
+            self.close_session(session)
+    
+    def record_cnn_emotion(self, emotion_data: Dict) -> Optional[CnnEmotionRecord]:
+        """
+        Registra una emoción detectada con modelo CNN ResNet50.
+        
+        Args:
+            emotion_data (Dict): Datos de la emoción CNN
+                - student_id (str, optional): ID del estudiante si se reconoce
+                - emotion_detected (str): Emoción dominante detectada
+                - confidence_score (float): Confianza de la emoción
+                - all_emotions (str, optional): JSON con todas las emociones
+                - face_box (str, optional): JSON con ubicación de la cara (x, y, w, h)
+                - image_path (str, optional): Ruta de la imagen guardada
+                - image_base64 (str, optional): Imagen en base64
+                - model_version (str, optional): Versión del modelo usado
+                - notes (str, optional): Notas adicionales
+            
+        Returns:
+            Optional[CnnEmotionRecord]: Registro de emoción CNN o None si hay error
+        """
+        session = self.get_session()
+        try:
+            # Convertir diccionarios a JSON si es necesario
+            if 'all_emotions' in emotion_data and isinstance(emotion_data['all_emotions'], dict):
+                emotion_data['all_emotions'] = json.dumps(emotion_data['all_emotions'])
+            
+            if 'face_box' in emotion_data and isinstance(emotion_data['face_box'], dict):
+                emotion_data['face_box'] = json.dumps(emotion_data['face_box'])
+            
+            cnn_emotion_record = CnnEmotionRecord(**emotion_data)
+            session.add(cnn_emotion_record)
+            session.commit()
+            session.refresh(cnn_emotion_record)
+            logger.info(f"Emoción CNN registrada: {cnn_emotion_record.emotion_detected}")
+            return cnn_emotion_record
+        except SQLAlchemyError as e:
+            session.rollback()
+            logger.error(f"Error al registrar emoción CNN: {e}")
+            return None
+        finally:
+            self.close_session(session)
+    
+    def get_facial_emotions(self, student_id: str = None, limit: int = 100, offset: int = 0) -> List[FacialEmotionRecord]:
+        """
+        Obtiene registros de emociones faciales.
+        
+        Args:
+            student_id (str, optional): Filtrar por ID de estudiante
+            limit (int): Límite de resultados
+            offset (int): Desplazamiento para paginación
+            
+        Returns:
+            List[FacialEmotionRecord]: Lista de emociones faciales
+        """
+        session = self.get_session()
+        try:
+            query = session.query(FacialEmotionRecord)
+            
+            if student_id:
+                query = query.filter(FacialEmotionRecord.student_id == student_id)
+            
+            return query.order_by(FacialEmotionRecord.detection_time.desc()).limit(limit).offset(offset).all()
+        except SQLAlchemyError as e:
+            logger.error(f"Error al obtener emociones faciales: {e}")
+            return []
+        finally:
+            self.close_session(session)
+    
+    def get_facial_emotion_by_id(self, emotion_id: str) -> Optional[FacialEmotionRecord]:
+        """
+        Obtiene un registro de emoción facial por ID.
+        
+        Args:
+            emotion_id (str): ID del registro
+            
+        Returns:
+            Optional[FacialEmotionRecord]: Registro de emoción facial o None
+        """
+        session = self.get_session()
+        try:
+            return session.query(FacialEmotionRecord).filter(
+                FacialEmotionRecord.id == emotion_id
+            ).first()
+        except SQLAlchemyError as e:
+            logger.error(f"Error al obtener emoción facial: {e}")
+            return None
         finally:
             self.close_session(session)
