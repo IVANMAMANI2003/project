@@ -1,0 +1,133 @@
+package com.upeu.attendance.service;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.stream.Collectors;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.upeu.attendance.dto.AttendanceDTO;
+import com.upeu.attendance.entity.Attendance;
+import com.upeu.attendance.entity.Student;
+import com.upeu.attendance.repository.AttendanceRepository;
+import com.upeu.attendance.repository.StudentRepository;
+
+/**
+ * Servicio para gestión de asistencias
+ */
+@Service
+@Transactional
+public class AttendanceService {
+
+    @Autowired
+    private AttendanceRepository attendanceRepository;
+
+    @Autowired
+    private StudentRepository studentRepository;
+
+    /**
+     * Crea una nueva asistencia
+     */
+    public AttendanceDTO createAttendance(AttendanceDTO attendanceDTO) {
+        // Verificar que el estudiante existe
+        Student student = studentRepository.findById(attendanceDTO.getStudentId())
+                .orElseThrow(() -> new RuntimeException("Estudiante no encontrado con ID: " + attendanceDTO.getStudentId()));
+
+        // Verificar si ya existe asistencia para hoy
+        if (attendanceRepository.existsByStudentAndDate(attendanceDTO.getStudentId(), LocalDateTime.now())) {
+            throw new RuntimeException("El estudiante ya tiene asistencia registrada para hoy");
+        }
+
+        // Crear entidad
+        Attendance attendance = new Attendance();
+        attendance.setStudent(student);
+        attendance.setAttendanceDateTime(attendanceDTO.getAttendanceDateTime());
+        attendance.setType(attendanceDTO.getType());
+        attendance.setStatus(attendanceDTO.getStatus());
+        attendance.setEmotionDetected(attendanceDTO.getEmotionDetected());
+        attendance.setEmotionConfidence(attendanceDTO.getEmotionConfidence());
+        attendance.setNotes(attendanceDTO.getNotes());
+        attendance.setImagePath(attendanceDTO.getImagePath());
+
+        // Guardar
+        Attendance savedAttendance = attendanceRepository.save(attendance);
+        return convertToDTO(savedAttendance);
+    }
+
+    /**
+     * Obtiene asistencias por estudiante
+     */
+    public List<AttendanceDTO> getAttendancesByStudent(Long studentId) {
+        return attendanceRepository.findByStudentIdOrderByAttendanceDateTimeDesc(studentId)
+                .stream()
+                .map(this::convertToDTO)
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Obtiene asistencias por rango de fechas
+     */
+    public List<AttendanceDTO> getAttendancesByDateRange(LocalDateTime startDate, LocalDateTime endDate) {
+        return attendanceRepository.findByAttendanceDateTimeBetween(startDate, endDate)
+                .stream()
+                .map(this::convertToDTO)
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Obtiene estadísticas de asistencias
+     */
+    public Object getAttendanceStatistics(LocalDateTime startDate, LocalDateTime endDate) {
+        // Estadísticas por estado
+        List<Object[]> statusStats = attendanceRepository.countByStatusAndDateRange(startDate, endDate);
+        
+        // Total de asistencias
+        long totalAttendances = attendanceRepository.findByAttendanceDateTimeBetween(startDate, endDate).size();
+        
+        // Asistencias con emociones
+        List<Attendance> attendancesWithEmotions = attendanceRepository.findWithEmotionsByDateRange(startDate, endDate);
+        
+        return new Object() {
+            public final List<Object[]> byStatus = statusStats;
+            public final long total = totalAttendances;
+            public final long withEmotions = attendancesWithEmotions.size();
+            public final LocalDateTime start = startDate;
+            public final LocalDateTime end = endDate;
+        };
+    }
+
+    /**
+     * Obtiene estadísticas de emociones
+     */
+    public Object getEmotionStatistics(LocalDateTime startDate, LocalDateTime endDate) {
+        List<Object[]> emotionStats = attendanceRepository.getEmotionStatistics(startDate, endDate);
+        
+        return new Object() {
+            public final List<Object[]> emotions = emotionStats;
+            public final LocalDateTime start = startDate;
+            public final LocalDateTime end = endDate;
+        };
+    }
+
+    /**
+     * Convierte entidad a DTO
+     */
+    private AttendanceDTO convertToDTO(Attendance attendance) {
+        AttendanceDTO dto = new AttendanceDTO();
+        dto.setId(attendance.getId());
+        dto.setStudentId(attendance.getStudent().getId());  
+        dto.setStudentName(attendance.getStudent().getFullName());
+        dto.setStudentCode(attendance.getStudent().getStudentCode());
+        dto.setAttendanceDateTime(attendance.getAttendanceDateTime());
+        dto.setType(attendance.getType());
+        dto.setStatus(attendance.getStatus());
+        dto.setEmotionDetected(attendance.getEmotionDetected());
+        dto.setEmotionConfidence(attendance.getEmotionConfidence());
+        dto.setNotes(attendance.getNotes());
+        dto.setImagePath(attendance.getImagePath());
+        dto.setCreatedAt(attendance.getCreatedAt());
+        return dto;
+    }
+}

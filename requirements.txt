@@ -1,0 +1,11 @@
+opencv-python
+numpy
+pandas
+psycopg2-binary
+sqlalchemy
+reportlab
+python-dotenv
+Pillow
+matplotlib
+seaborn
+scikit-learn

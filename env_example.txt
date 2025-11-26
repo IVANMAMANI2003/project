@@ -1,0 +1,36 @@
+# Configuración de la base de datos PostgreSQL
+DATABASE_URL=postgresql://postgres:123456@localhost:5432/attendance_system
+
+# Configuración de la cámara (cámara de laptop)
+CAMERA_INDEX=0  # 0 = cámara por defecto de la laptop
+CAMERA_WIDTH=640
+CAMERA_HEIGHT=480
+
+# Configuración de reconocimiento facial (OpenCV para laptop)
+FACE_RECOGNITION_TOLERANCE=0.6
+FACE_DETECTION_MODEL=opencv
+
+# Configuración de detección de emociones (versión simplificada)
+EMOTION_MODEL=simplified
+EMOTION_BACKEND=opencv
+
+# Configuración de archivos
+STUDENTS_DATABASE_PATH=database/students.db
+REPORTS_PATH=reports/
+MODELS_PATH=models/
+
+# Configuración de reportes
+REPORT_FORMAT=pdf
+REPORT_TEMPLATE=default
+
+# Configuración de logging
+LOG_LEVEL=INFO
+LOG_FILE=logs/system.log
+
+# Configuración de tiempo
+ATTENDANCE_TIMEOUT=30
+EMOTION_DETECTION_INTERVAL=5
+
+# Configuración de la interfaz
+UI_REFRESH_RATE=30
+SHOW_DEBUG_INFO=false

@@ -1,0 +1,12 @@
+flask
+flask-cors
+opencv-python
+numpy
+pandas
+psycopg2-binary
+sqlalchemy
+python-dotenv
+Pillow
+matplotlib
+seaborn
+scikit-learn
