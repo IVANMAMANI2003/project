@@ -20,7 +20,7 @@ import { StudentService } from '../services/student.service';
     RouterModule
   ],
   template: `
-    <div class="dashboard-container">
+    <div class="dashboard-container" >
       <h1>Dashboard - Sistema de Asistencia UPeU</h1>
       
       <div class="stats-grid">
@@ -123,6 +123,8 @@ import { StudentService } from '../services/student.service';
     .dashboard-container {
       max-width: 1200px;
       margin: 0 auto;
+      z-index: 1000;
+      position: relative;
     }
     
     h1 {

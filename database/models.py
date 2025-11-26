@@ -124,6 +124,30 @@ class EmotionRecord(Base):
     def __repr__(self):
         return f"<EmotionRecord(id='{self.id}', emotion='{self.emotion_detected}', confidence='{self.confidence_score}')>"
 
+class FacialEmotionRecord(Base):
+    """
+    Modelo para registros de emociones faciales detectadas (solo reconocimiento facial, sin voz).
+    """
+    __tablename__ = 'facial_emotion_records'
+    
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    student_id = Column(String(36), ForeignKey('students.id'), nullable=True)  # Puede ser null si no se reconoce la cara
+    emotion_detected = Column(String(50), nullable=False)  # Emoción dominante detectada
+    confidence_score = Column(Float, nullable=False)  # Confianza de la emoción dominante
+    all_emotions = Column(Text, nullable=True)  # JSON con todas las emociones y sus probabilidades
+    face_location = Column(Text, nullable=True)  # JSON con ubicación de la cara (top, right, bottom, left)
+    image_path = Column(String(500), nullable=True)  # Ruta de la imagen guardada
+    image_base64 = Column(Text, nullable=True)  # Imagen en base64 (opcional, para preview)
+    detection_time = Column(DateTime, default=datetime.utcnow, nullable=False)
+    notes = Column(Text, nullable=True)  # Notas adicionales
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    
+    # Relaciones
+    student = relationship("Student", foreign_keys=[student_id])
+    
+    def __repr__(self):
+        return f"<FacialEmotionRecord(id='{self.id}', emotion='{self.emotion_detected}', confidence='{self.confidence_score}')>"
+
 class SystemLog(Base):
     """
     Modelo para logs del sistema.
@@ -218,6 +242,31 @@ class ConversationTurn(Base):
     
     def __repr__(self):
         return f"<ConversationTurn(id='{self.id}', turn_number={self.turn_number}, emotion='{self.user_emotion}')>"
+
+class CnnEmotionRecord(Base):
+    """
+    Modelo para registros de emociones detectadas usando el modelo CNN ResNet50.
+    """
+    __tablename__ = 'cnn_emotion_records'
+    
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    student_id = Column(String(36), ForeignKey('students.id'), nullable=True)  # Puede ser null si no se reconoce la cara
+    emotion_detected = Column(String(50), nullable=False)  # Emoción dominante detectada (Angry, Happy, Neutral, Sad, Surprise, etc.)
+    confidence_score = Column(Float, nullable=False)  # Confianza de la emoción dominante (0.0 - 1.0)
+    all_emotions = Column(Text, nullable=True)  # JSON con todas las emociones y sus probabilidades
+    face_box = Column(Text, nullable=True)  # JSON con ubicación de la cara (x, y, w, h)
+    image_path = Column(String(500), nullable=True)  # Ruta de la imagen guardada
+    image_base64 = Column(Text, nullable=True)  # Imagen en base64 (opcional, para preview)
+    model_version = Column(String(50), nullable=True, default='resnet50')  # Versión del modelo usado
+    detection_time = Column(DateTime, default=datetime.utcnow, nullable=False)
+    notes = Column(Text, nullable=True)  # Notas adicionales
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    
+    # Relaciones
+    student = relationship("Student", foreign_keys=[student_id])
+    
+    def __repr__(self):
+        return f"<CnnEmotionRecord(id='{self.id}', emotion='{self.emotion_detected}', confidence='{self.confidence_score}')>"
 
 class CNNEmotionPrediction(Base):
     """

@@ -31,12 +31,20 @@ public class AttendanceService {
      * Crea una nueva asistencia
      */
     public AttendanceDTO createAttendance(AttendanceDTO attendanceDTO) {
+        // Convertir Long a String para buscar el estudiante
+        String studentIdStr = attendanceDTO.getStudentId() != null ? 
+            attendanceDTO.getStudentId().toString() : null;
+        
+        if (studentIdStr == null) {
+            throw new RuntimeException("El ID del estudiante es obligatorio");
+        }
+        
         // Verificar que el estudiante existe
-        Student student = studentRepository.findById(attendanceDTO.getStudentId())
-                .orElseThrow(() -> new RuntimeException("Estudiante no encontrado con ID: " + attendanceDTO.getStudentId()));
+        Student student = studentRepository.findById(studentIdStr)
+                .orElseThrow(() -> new RuntimeException("Estudiante no encontrado con ID: " + studentIdStr));
 
         // Verificar si ya existe asistencia para hoy
-        if (attendanceRepository.existsByStudentAndDate(attendanceDTO.getStudentId(), LocalDateTime.now())) {
+        if (attendanceRepository.existsByStudentAndDate(studentIdStr, LocalDateTime.now())) {
             throw new RuntimeException("El estudiante ya tiene asistencia registrada para hoy");
         }
 
@@ -60,7 +68,11 @@ public class AttendanceService {
      * Obtiene asistencias por estudiante
      */
     public List<AttendanceDTO> getAttendancesByStudent(Long studentId) {
-        return attendanceRepository.findByStudentIdOrderByAttendanceDateTimeDesc(studentId)
+        String studentIdStr = studentId != null ? studentId.toString() : null;
+        if (studentIdStr == null) {
+            return List.of();
+        }
+        return attendanceRepository.findByStudentIdOrderByAttendanceDateTimeDesc(studentIdStr)
                 .stream()
                 .map(this::convertToDTO)
                 .collect(Collectors.toList());
@@ -116,10 +128,20 @@ public class AttendanceService {
      */
     private AttendanceDTO convertToDTO(Attendance attendance) {
         AttendanceDTO dto = new AttendanceDTO();
-        dto.setId(attendance.getId());
-        dto.setStudentId(attendance.getStudent().getId());  
-        dto.setStudentName(attendance.getStudent().getFullName());
-        dto.setStudentCode(attendance.getStudent().getStudentCode());
+        
+        // Convertir String ID a Long usando hash code
+        // Nota: Esto es una conversión aproximada, los IDs reales son String (UUID)
+        if (attendance.getId() != null) {
+            dto.setId((long) Math.abs(attendance.getId().hashCode()));
+        }
+        
+        // Convertir String studentId a Long usando hash code
+        if (attendance.getStudent() != null && attendance.getStudent().getId() != null) {
+            dto.setStudentId((long) Math.abs(attendance.getStudent().getId().hashCode()));
+        }
+        
+        dto.setStudentName(attendance.getStudent() != null ? attendance.getStudent().getFullName() : null);
+        dto.setStudentCode(attendance.getStudent() != null ? attendance.getStudent().getStudentCode() : null);
         dto.setAttendanceDateTime(attendance.getAttendanceDateTime());
         dto.setType(attendance.getType());
         dto.setStatus(attendance.getStatus());

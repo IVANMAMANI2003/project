@@ -3,6 +3,8 @@ package com.upeu.attendance.integration;
 import java.util.HashMap;
 import java.util.Map;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
@@ -20,6 +22,8 @@ import com.upeu.attendance.dto.FacialRecognitionResponse;
  */
 @Service
 public class PythonIntegrationService {
+
+    private static final Logger log = LoggerFactory.getLogger(PythonIntegrationService.class);
 
     @Autowired
     private RestTemplate restTemplate;
@@ -93,6 +97,122 @@ public class PythonIntegrationService {
             return new FacialRecognitionResponse(false, "Servicio de emociones no disponible");
         } catch (Exception e) {
             return new FacialRecognitionResponse(false, "Error interno: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Detecta emociones faciales usando el endpoint específico
+     */
+    public Map<String, Object> detectFacialEmotions(String imageBase64, String studentId, String notes) {
+        try {
+            String url = pythonServiceUrl + "/facial-emotions/detect";
+            log.debug("Llamando a servicio Python: {}", url);
+            
+            // Preparar headers
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            
+            // Preparar body
+            Map<String, Object> requestBody = new HashMap<>();
+            requestBody.put("image_base64", imageBase64);
+            if (studentId != null) {
+                requestBody.put("student_id", studentId);
+            }
+            if (notes != null) {
+                requestBody.put("notes", notes);
+            }
+            
+            log.debug("Request body keys: {}", requestBody.keySet());
+            log.debug("Image base64 length: {}", imageBase64 != null ? imageBase64.length() : 0);
+            
+            HttpEntity<Map<String, Object>> request = new HttpEntity<>(requestBody, headers);
+            
+            // Realizar petición
+            log.debug("Enviando petición POST a Python API...");
+            ResponseEntity<Map> response = restTemplate.postForEntity(url, request, Map.class);
+            
+            log.debug("Respuesta recibida - Status: {}, Body: {}", response.getStatusCode(), response.getBody());
+            
+            if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
+                return response.getBody();
+            } else {
+                log.warn("Respuesta no exitosa del servicio Python - Status: {}", response.getStatusCode());
+                Map<String, Object> errorResponse = new HashMap<>();
+                errorResponse.put("success", false);
+                errorResponse.put("message", "Error en el servicio de emociones faciales - Status: " + response.getStatusCode());
+                return errorResponse;
+            }
+            
+        } catch (ResourceAccessException e) {
+            log.error("Error de conexión con servicio Python: {}", e.getMessage(), e);
+            Map<String, Object> errorResponse = new HashMap<>();
+            errorResponse.put("success", false);
+            errorResponse.put("message", "Servicio de emociones faciales no disponible: " + e.getMessage());
+            return errorResponse;
+        } catch (Exception e) {
+            log.error("Error inesperado llamando al servicio Python: {}", e.getMessage(), e);
+            Map<String, Object> errorResponse = new HashMap<>();
+            errorResponse.put("success", false);
+            errorResponse.put("message", "Error interno: " + e.getMessage());
+            return errorResponse;
+        }
+    }
+
+    /**
+     * Detecta emociones faciales usando el modelo CNN ResNet50
+     */
+    public Map<String, Object> detectCnnEmotions(String imageBase64, String studentId, String notes) {
+        try {
+            String url = pythonServiceUrl + "/cnn-face/detect";
+            log.debug("Llamando a servicio Python: {}", url);
+            
+            // Preparar headers
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            
+            // Preparar body
+            Map<String, Object> requestBody = new HashMap<>();
+            requestBody.put("image_base64", imageBase64);
+            if (studentId != null) {
+                requestBody.put("student_id", studentId);
+            }
+            if (notes != null) {
+                requestBody.put("notes", notes);
+            }
+            
+            log.debug("Request body keys: {}", requestBody.keySet());
+            log.debug("Image base64 length: {}", imageBase64 != null ? imageBase64.length() : 0);
+            
+            HttpEntity<Map<String, Object>> request = new HttpEntity<>(requestBody, headers);
+            
+            // Realizar petición
+            log.debug("Enviando petición POST a Python API...");
+            ResponseEntity<Map> response = restTemplate.postForEntity(url, request, Map.class);
+            
+            log.debug("Respuesta recibida - Status: {}, Body: {}", response.getStatusCode(), response.getBody());
+            
+            if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
+                return response.getBody();
+            } else {
+                log.warn("Respuesta no exitosa del servicio Python - Status: {}", response.getStatusCode());
+                Map<String, Object> errorResponse = new HashMap<>();
+                errorResponse.put("success", false);
+                errorResponse.put("message", "Error en el servicio CNN - Status: " + response.getStatusCode());
+                return errorResponse;
+            }
+            
+        } catch (ResourceAccessException e) {
+            log.error("Error de conexión con servicio Python: {}", e.getMessage(), e);
+            Map<String, Object> errorResponse = new HashMap<>();
+            errorResponse.put("success", false);
+            errorResponse.put("message", "Servicio CNN no disponible: " + e.getMessage());
+            return errorResponse;
+        } catch (Exception e) {
+            log.error("Error inesperado llamando al servicio Python: {}", e.getMessage(), e);
+            Map<String, Object> errorResponse = new HashMap<>();
+            errorResponse.put("success", false);
+            errorResponse.put("message", "Error interno: " + e.getMessage());
+            return errorResponse;
         }
     }
 

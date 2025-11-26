@@ -1,0 +1,25 @@
+{
+  "emotion_classes": [
+    "Angry",
+    "Exciting",
+    "Happy",
+    "Neutral",
+    "Sad",
+    "Surprise"
+  ],
+  "image_size": [
+    183,
+    183
+  ],
+  "test_accuracy": 0.26229508196721313,
+  "f1_macro": 0.0713413915437886,
+  "f1_weighted": 0.11145566206105606,
+  "f1_per_class": {
+    "Angry": 0.0,
+    "Exciting": 0.0,
+    "Happy": 0.0,
+    "Neutral": 0.41469275660830757,
+    "Sad": 0.01335559265442404,
+    "Surprise": 0.0
+  }
+}

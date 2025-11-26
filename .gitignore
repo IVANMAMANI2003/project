@@ -151,6 +151,9 @@ attendance_system.db
 # Model files (large ML models)
 models/face_encodings.pkl
 models/emotion_model.pkl
+models/cnn_emotion_detection/emotion_model_resnet50.h5
+models/emotion_face/emotion_model_mettadata.pkl
+models/emotion_face/emotion_model.pkl
 models/*.h5
 models/*.pkl
 models/*.joblib

@@ -1,0 +1,22 @@
+# Dependencias para el módulo CNN de detección de emociones faciales
+# =================================================================
+
+# Deep Learning
+tensorflow
+keras
+
+# Detección facial
+mtcnn>=0.1.1
+
+# Procesamiento de imágenes
+opencv-python
+Pillow
+
+# Análisis de datos
+numpy
+scikit-learn
+
+# Visualización
+matplotlib
+seaborn
+
