@@ -1,31 +1,30 @@
-import { Component, OnInit, OnDestroy, ViewChild, ElementRef, CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { Component, CUSTOM_ELEMENTS_SCHEMA, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { MatCardModule } from '@angular/material/card';
 import { MatButtonModule } from '@angular/material/button';
+import { MatCardModule } from '@angular/material/card';
+import { MatChipsModule } from '@angular/material/chips';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
+import { MatPaginatorModule } from '@angular/material/paginator';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
-import { MatTabsModule } from '@angular/material/tabs';
+import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
-import { MatPaginatorModule } from '@angular/material/paginator';
-import { MatSnackBarModule, MatSnackBar } from '@angular/material/snack-bar';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { MatChipsModule } from '@angular/material/chips';
+import { MatTabsModule } from '@angular/material/tabs';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { NgxChartsModule } from '@swimlane/ngx-charts';
 import { Subscription } from 'rxjs';
 
-import { CNNEmotionService } from '../services/cnn-emotion.service';
-import { 
-  CNNEmotionAnalysisRequest, 
+import {
+  CNNEmotionAnalysisRequest,
   CNNEmotionAnalysisResponse,
   CNNEmotionPrediction,
   EmotionChartData
 } from '../models/cnn-emotion.model';
+import { CNNEmotionService } from '../services/cnn-emotion.service';
 
 /**
  * Componente principal para análisis de emociones CNN-VGG16
@@ -51,8 +50,7 @@ import {
     MatChipsModule,
     MatTooltipModule,
     MatFormFieldModule,
-    MatInputModule,
-    NgxChartsModule
+    MatInputModule
   ],
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
   template: `
@@ -283,18 +281,19 @@ import {
                   <!-- Gráfico de probabilidades -->
                   <div class="probabilities-chart">
                     <h4>Distribución de Probabilidades</h4>
-                    <ngx-charts-bar-horizontal
-                      [results]="probabilitiesChartData"
-                      [xAxis]="true"
-                      [yAxis]="true"
-                      [showXAxisLabel]="true"
-                      [showYAxisLabel]="true"
-                      xAxisLabel="Probabilidad (%)"
-                      yAxisLabel="Emociones"
-                      [colorScheme]="colorScheme"
-                      [animations]="true"
-                      [barPadding]="8">
-                    </ngx-charts-bar-horizontal>
+                    <div class="emotion-bars">
+                      <div class="emotion-bar-item" *ngFor="let item of probabilitiesChartData">
+                        <div class="emotion-bar-label">
+                          <span>{{ item.name }}</span>
+                          <span class="emotion-bar-value">{{ item.value | number:'1.1-1' }}%</span>
+                        </div>
+                        <mat-progress-bar 
+                          mode="determinate" 
+                          [value]="item.value"
+                          [color]="getBarColor(item.value)">
+                        </mat-progress-bar>
+                      </div>
+                    </div>
                   </div>
 
                   <!-- Información técnica -->
@@ -483,15 +482,22 @@ import {
                 <mat-card-title>Distribución de Emociones</mat-card-title>
               </mat-card-header>
               <mat-card-content>
-                <ngx-charts-pie-chart
-                  [results]="emotionChartData"
-                  [legend]="true"
-                  [labels]="true"
-                  [doughnut]="false"
-                  [view]="[600, 400]"
-                  [colorScheme]="colorScheme"
-                  [animations]="true">
-                </ngx-charts-pie-chart>
+                <div class="emotion-distribution-list">
+                  <div class="emotion-dist-item" *ngFor="let item of emotionChartData">
+                    <div class="emotion-dist-info">
+                      <span class="emotion-emoji">{{ getEmotionEmoji(item.name) }}</span>
+                      <span class="emotion-name">{{ item.name }}</span>
+                    </div>
+                    <div class="emotion-dist-bar">
+                      <mat-progress-bar 
+                        mode="determinate" 
+                        [value]="item.value"
+                        [color]="getBarColor(item.value)">
+                      </mat-progress-bar>
+                      <span class="emotion-dist-value">{{ item.value | number:'1.1-1' }}%</span>
+                    </div>
+                  </div>
+                </div>
               </mat-card-content>
             </mat-card>
 
@@ -616,10 +622,12 @@ export class CNNEmotionAnalysisComponent implements OnInit, OnDestroy {
   averageConfidence = 0;
   emotionChartData: EmotionChartData[] = [];
 
-  // Configuración de gráficos
-  colorScheme = {
-    domain: ['#4CAF50', '#2196F3', '#F44336', '#FF9800', '#9C27B0', '#795548', '#607D8B']
-  };
+  // Configuración de gráficos (ya no se usa ngx-charts)
+  getBarColor(value: number): 'primary' | 'accent' | 'warn' {
+    if (value >= 70) return 'primary';
+    if (value >= 40) return 'accent';
+    return 'warn';
+  }
 
   // Emociones soportadas
   supportedEmotions = ['happy', 'sad', 'angry', 'surprise', 'fear', 'disgust', 'neutral'];
@@ -898,10 +906,12 @@ export class CNNEmotionAnalysisComponent implements OnInit, OnDestroy {
     if (!this.lastAnalysisResult?.predictions?.length) return;
 
     const probabilities = this.lastAnalysisResult.predictions[0].probabilities;
-    this.probabilitiesChartData = Object.entries(probabilities).map(([emotion, value]) => ({
-      name: this.getEmotionLabel(emotion),
-      value: value * 100
-    }));
+    this.probabilitiesChartData = Object.entries(probabilities)
+      .map(([emotion, value]) => ({
+        name: this.getEmotionLabel(emotion),
+        value: value * 100
+      }))
+      .sort((a, b) => b.value - a.value); // Ordenar por valor descendente
   }
 
   // === HISTORIAL ===

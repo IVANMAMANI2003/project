@@ -26,7 +26,7 @@ import { FacialEmotionRecord, FacialEmotionService } from '../services/facial-em
   ],
   template: `
     <div class="facial-emotion-container">
-      <h1>😊 Reconocimiento de Emociones Faciales</h1>
+      <h1>😊 Reconocimiento de Emociones Faciales (Random Forest + HOG)</h1>
       
       <mat-tab-group>
         <mat-tab label="Detección">
